@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>墨衡對位標註器 v1.4</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; user-select:none; -webkit-user-select:none; }
+  body { font-family:"Microsoft JhengHei","微軟正黑體",sans-serif; background:#22150a; color:#e8dcc8;
+         height:100vh; overflow:hidden; display:flex; flex-direction:column; }
+  #bar { flex:0 0 auto; display:flex; align-items:center; gap:8px; padding:8px 12px;
+         background:#3e2c1b; border-bottom:2px solid #5a4128; flex-wrap:wrap; }
+  #brand { font-weight:bold; color:#ffd76a; letter-spacing:2px; font-size:15px; margin-right:4px; }
+  .grp { display:flex; align-items:center; gap:4px; background:#22150a; border-radius:10px; padding:4px 8px; }
+  select { background:#22150a; color:#e8dcc8; border:1px solid #4A2E22; border-radius:8px;
+           padding:5px 8px; font-family:inherit; font-size:13px; font-weight:bold; cursor:pointer; }
+  input[type=number] { background:#22150a; color:#e8dcc8; border:1px solid #4A2E22; border-radius:6px;
+           padding:4px 6px; width:64px; font-family:Consolas; font-size:13px; }
+  .grp .lb { font-size:11px; color:#8a7a5e; margin-right:2px; }
+  button { background:#6b5236; color:#e8dcc8; border:1px solid #4A2E22; border-radius:8px;
+           padding:6px 12px; font-size:13px; cursor:pointer; font-family:inherit; font-weight:bold; }
+  button:hover { background:#85653f; }
+  button.on { background:#8a6a1e; border-color:#d4af37; color:#fff; }
+  button.gold { background:#8a6a1e; border-color:#d4af37; color:#fff; }
+  button:disabled { opacity:.4; cursor:default; }
+  #main { flex:1 1 auto; display:flex; min-height:0; }
+  #wrap { flex:1 1 auto; position:relative; min-width:0; }
+  #cv { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; }
+  #side { flex:0 0 300px; background:#3e2c1b; border-left:2px solid #5a4128; padding:10px 12px;
+          overflow-y:auto; font-size:13px; }
+  .big { font-size:22px; font-weight:bold; color:#ffd76a; font-family:Consolas,monospace; margin:2px 0; }
+  .mid { font-size:14px; color:#b8a888; font-family:Consolas,monospace; line-height:1.7; }
+  h3 { font-size:13px; color:#8a7a5e; margin:10px 0 4px; letter-spacing:1px; }
+  #list { background:#22150a; border-radius:8px; min-height:60px; padding:6px 8px; font-family:Consolas,monospace; }
+  #list div { padding:2px 0; border-bottom:1px dashed #4a3826; cursor:pointer; font-size:12.5px; display:flex; }
+  #list div span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #list div .x { color:#c05540; padding:0 4px; }
+  #list div:hover { background:#2e2418; }
+  .hint { font-size:11.5px; color:#8a7a5e; line-height:1.7; }
+  #flash { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); background:#2e8b57;
+           color:#fff; padding:8px 18px; border-radius:10px; font-size:14px; font-weight:bold;
+           opacity:0; transition:opacity .2s; pointer-events:none; z-index:99; }
+  #err { display:none; position:fixed; left:8px; top:8px; z-index:98; background:#fff; color:#c00;
+         font-size:12px; max-width:600px; white-space:pre-wrap; padding:6px 10px; border-radius:6px;
+         pointer-events:none; }   /* 錯誤橫幅顯示時不得攔截拖放 */
+  input[type=file] { display:none; }
+  .hidden { display:none !important; }
+  .seg { display:flex; }
+  .seg button { border-radius:0; }
+  .seg button:first-child { border-radius:8px 0 0 8px; }
+  .seg button:last-child { border-radius:0 8px 8px 0; }
+  pre { background:#22150a; border-radius:8px; padding:8px; font-size:12px; color:#8fe38f;
+        font-family:Consolas,monospace; white-space:pre-wrap; word-break:break-all; min-height:52px; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <span id="brand">🔧 墨衡對位標註器 v1.4</span>
+  <div class="grp">
+    <button id="mA" class="on" onclick="setMode('A')">📏 量測模式</button>
+    <button id="mB" onclick="setMode('B')">🏗 試擺模式</button>
+  </div>
+  <div class="grp">
+    <span class="lb">畫布</span>
+    <select id="stageSel" onchange="stagePick(this.value)">
+      <option value="1280x720">1280×720 遊戲舞台</option>
+      <option value="1920x1080">1920×1080</option>
+      <option value="1080x1920">1080×1920 手機直</option>
+      <option value="800x600">800×600 小窗</option>
+      <option value="custom">自訂寬高…</option>
+      <option value="free">無邊界（跟基準圖走）</option>
+    </select>
+    <input id="cwIn" type="number" value="1280" min="16" style="display:none">
+    <span id="cx" style="display:none">×</span>
+    <input id="chIn" type="number" value="720" min="16" style="display:none">
+    <button id="bApply" style="display:none" onclick="applyCustom()">套用</button>
+  </div>
+  <div class="grp">
+    <button id="bPaste" onclick="pasteTip()">📋 貼截圖（Ctrl+V）</button>
+    <button id="bFile" onclick="pickFile('auto')">📁 載入圖檔</button>
+    <button id="bBg" onclick="pickFile('bg')">🖼 載入背景</button>
+    <button id="bAsset" onclick="pickFile('asset')">➕ 加入素材</button>
+  </div>
+  <div class="grp" id="gB" style="display:none;">
+    <span class="lb">錨點</span>
+    <div class="seg">
+      <button id="an0" onclick="setAnchor('top-left')">左上</button>
+      <button id="an1" class="on" onclick="setAnchor('bottom-center')">腳底</button>
+      <button id="an2" onclick="setAnchor('center')">中心</button>
+    </div>
+    <button id="bLock" onclick="toggleLock()">🔓 背景未鎖</button>
+    <button onclick="addUI('button')">🔘 UI按鈕</button>
+    <button onclick="addUI('label')">🔤 文字</button>
+  </div>
+  <div class="grp">
+    <span class="lb">單位</span>
+    <div class="seg">
+      <button id="u0" class="on" onclick="setUnit('px')">px</button>
+      <button id="u1" onclick="setUnit('pct')">%</button>
+    </div>
+    <button id="bGrid" class="on" onclick="toggleGrid()">網格</button>
+    <button id="bFit" class="hidden" onclick="toggleFit()">貼合：拉滿</button>
+    <button onclick="resetView()">重置視圖</button>
+  </div>
+  <div class="grp">
+    <span class="lb">標註</span>
+    <button id="bPen" onclick="togglePen()">✏️ 畫筆</button>
+    <div id="penColors" style="display:none;gap:4px;">
+      <button id="pc0" class="on" onclick="setPenColor('#e74c3c',0)" style="background:#e74c3c;border-color:#e74c3c;width:26px;padding:6px 0;"></button>
+      <button id="pc1" onclick="setPenColor('#ffd76a',1)" style="background:#ffd76a;border-color:#ffd76a;width:26px;padding:6px 0;"></button>
+      <button id="pc2" onclick="setPenColor('#2ecc71',2)" style="background:#2ecc71;border-color:#2ecc71;width:26px;padding:6px 0;"></button>
+    </div>
+    <button onclick="undoStroke()">↩️ 上一筆</button>
+    <button onclick="clearStrokes()">🧽 清筆跡</button>
+    <button class="gold" onclick="exportShot()">📸 匯出標註圖</button>
+  </div>
+</div>
+
+<div id="main">
+  <div id="wrap"><canvas id="cv"></canvas></div>
+  <div id="side">
+    <h3>即時座標（<span id="coordMode">舞台 px</span>）</h3>
+    <div class="big" id="live">-- , --</div>
+    <div class="mid" id="liveSub">游標移到畫布上開始</div>
+    <h3>框選測量</h3>
+    <div class="mid" id="rectOut">拖曳＝量一塊區域</div>
+    <h3>素材（試擺）</h3>
+    <div id="assetBox" class="mid" style="min-height:22px;">尚未載入</div>
+    <div id="bDelBox" style="display:none;margin:4px 0;"><button onclick="delAsset()">🗑 刪除使用中素材</button></div>
+    <h3>匯出規格（點按鈕複製）</h3>
+    <pre id="exp">{ }</pre>
+    <div style="margin:6px 0;"><button id="bExp" class="gold hidden" onclick="copyExport()">📤 一鍵複製規格 JSON</button></div>
+    <h3>載入紀錄（常駐・不再無聲失敗）</h3>
+    <div id="logBox" style="background:#22150a;border-radius:8px;padding:6px 8px;font-size:11px;font-family:Consolas,monospace;color:#b8a888;line-height:1.7;min-height:40px;">—</div>
+    <h3>來源辨識（載入圖自動比對素材庫）</h3>
+    <div id="srcBox" class="mid">載入任何圖後顯示它是庫裡的哪張</div>
+    <h3>座標清單（點列＝複製詞條）</h3>
+    <div id="list"></div>
+    <div style="margin-top:8px;display:flex;gap:6px;">
+      <button onclick="copyList()">複製全部</button>
+      <button onclick="clearList()">清空</button>
+    </div>
+    <h3>操作說明</h3>
+    <div class="hint" id="hints"></div>
+  </div>
+</div>
+
+<div id="flash"></div>
+<div id="err"></div>
+<input type="file" id="fpick" accept="image/*">
+
+<script src="素材索引.js"></script>
+<script>
+/* 錯誤陷阱：任何錯誤釘在畫面左上 */
+window.addEventListener("error", ev => {
+  const el = document.getElementById("err");
+  el.style.display = "block";
+  el.textContent += "Ⓒ " + ev.message + " ＠ line " + ev.lineno + "\n";
+});
+
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), wrap = $("wrap");
+let STW = 1280, STH = 720, stageFree = false;   /* 畫布可選：常用預設／自訂／無邊界（跟基準圖走） */
+
+let mode = "A", unit = "px", gridOn = true, fit = "fill";
+let view = { zoom: 1, ox: 0, oy: 0 };
+let imgA = null;                                  /* 量測模式的截圖 */
+let bg = { img: null, x: 0, y: 0, scale: 1, locked: false };   /* 試擺的背景層（左上錨） */
+let assets = [], active = -1, anchor = "bottom-center";
+let points = [], drag = null, rect = null, moved = 0, mouse = null, lastRect = null;
+let strokes = [], penOn = false, penColor = "#e74c3c";   /* 畫筆標註層：筆跡存舞台座標 */
+let logs = [];
+function addLog(t) {
+  const z = n => String(n).padStart(2, "0"), d = new Date();
+  logs.unshift(z(d.getHours()) + ":" + z(d.getMinutes()) + ":" + z(d.getSeconds()) + " " + t);
+  if (logs.length > 8) logs.pop();
+  $("logBox").innerHTML = logs.map(l => "<div>" + l + "</div>").join("");
+}
+function alphaRatio(img) {
+  try {
+    const c = document.createElement("canvas"); c.width = 16; c.height = 16;
+    const x = c.getContext("2d"); x.drawImage(img, 0, 0, 16, 16);
+    const d = x.getImageData(0, 0, 16, 16).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 32) n++;
+    return n / 256;
+  } catch (e) { return 0; }
+}
+
+/* ── 座標換算 ── */
+function stagePick(v) {
+  const show = v === "custom";
+  ["cwIn", "chIn", "bApply"].forEach(id => $(id).style.display = show ? "inline-block" : "none");
+  $("cx").style.display = show ? "inline" : "none";
+  if (!show) applyStage(v);
+}
+function applyStage(v) {
+  stageFree = (v === "free");
+  if (!stageFree) { const p = v.split("x"); STW = +p[0]; STH = +p[1]; }
+  else syncFreeBase();
+  view = { zoom: 1, ox: 0, oy: 0 };
+  flash(stageFree ? "無邊界——座標以基準圖左上為原點" : "畫布 " + STW + "×" + STH);
+  draw();
+}
+function applyCustom() {
+  STW = Math.max(16, +$("cwIn").value || 1280);
+  STH = Math.max(16, +$("chIn").value || 720);
+  stageFree = false;
+  view = { zoom: 1, ox: 0, oy: 0 };
+  draw();
+}
+function syncFreeBase() {
+  const b = mode === "A" ? imgA : bg.img;
+  if (b) {
+    STW = b.width; STH = b.height;
+    if (mode === "B" && b === bg.img) { bg.x = 0; bg.y = 0; bg.scale = 1; }
+  }
+}
+function stageScreen() {
+  const pad = 20, W = wrap.clientWidth - pad * 2, H = wrap.clientHeight - pad * 2;
+  const s = Math.max(0.05, Math.min(W / STW, H / STH) * view.zoom);
+  const w = STW * s, h = STH * s;
+  return { x: pad + (W - w) / 2 + view.ox, y: pad + (H - h) / 2 + view.oy, s, w, h };
+}
+function toStage(e) {
+  const r = stageScreen(), p = cv.getBoundingClientRect();
+  return { x: (e.clientX - p.left - r.x) / r.s, y: (e.clientY - p.top - r.y) / r.s };
+}
+function fmt(x, y) {
+  if (unit === "px") return Math.round(x) + " , " + Math.round(y);
+  const rel = bgBase() && $("relBg").checked;
+  if (rel && bg.img) {
+    return (100 * (x - bg.x) / (bg.img.width * bg.scale)).toFixed(1) + "% , " +
+           (100 * (y - bg.y) / (bg.img.height * bg.scale)).toFixed(1) + "%（背景基準）";
+  }
+  return (100 * x / STW).toFixed(1) + "% , " + (100 * y / STH).toFixed(1) + "%";
+}
+function bgBase() { return mode === "B" && bg.img && bg.locked; }
+
+/* ── 畫布繪製 ── */
+function draw() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = wrap.clientWidth, H = wrap.clientHeight;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#171310"; ctx.fillRect(0, 0, W, H);
+  const r = stageScreen();
+  ctx.fillStyle = "#2a2016"; ctx.fillRect(r.x, r.y, r.w, r.h);
+
+  if (mode === "A" && imgA) {
+    if (fit === "fill") ctx.drawImage(imgA, r.x, r.y, r.w, r.h);
+    else {
+      const s = Math.min(STW / imgA.width, STH / imgA.height) * r.s;
+      const w = imgA.width * s, h = imgA.height * s;
+      ctx.drawImage(imgA, r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h);
+    }
+  }
+  if (mode === "B") {
+    if (bg.img) {
+      const bw = bg.img.width * bg.scale * r.s, bh = bg.img.height * bg.scale * r.s;
+      ctx.drawImage(bg.img, r.x + bg.x * r.s, r.y + bg.y * r.s, bw, bh);
+      if (!bg.locked) {
+        ctx.strokeStyle = "#ffd76a"; ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5;
+        ctx.strokeRect(r.x + bg.x * r.s, r.y + bg.y * r.s, bw, bh); ctx.setLineDash([]);
+      }
+    }
+    assets.forEach((a, i) => {
+      const off = anchorOff(a), sz = size(a);
+      const w = sz.w * r.s, h = sz.h * r.s;
+      const rot = (a.rot || 0) * Math.PI / 180;
+      /* 旋轉以錨點（紅點）為圓心：平移錨點到原點 → 轉 → 畫 → 還原，選取框跟著轉 */
+      ctx.save();
+      ctx.translate(r.x + a.x * r.s, r.y + a.y * r.s);
+      if (rot) ctx.rotate(rot);
+      ctx.translate(-off.ax * r.s, -off.ay * r.s);
+      if (a.kind === "img" || !a.kind) {
+        ctx.drawImage(a.img, 0, 0, w, h);
+      } else if (a.kind === "button") {
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(0, 0, w, h, Math.min(12 * r.s, h / 2));
+        else ctx.rect(0, 0, w, h);
+        ctx.fillStyle = "#6b5236"; ctx.fill();
+        ctx.strokeStyle = "#d4af37"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "bold " + Math.max(10, 16 * a.scale * r.s) + "px 'Microsoft JhengHei'";
+        ctx.fillText(a.text || "按鈕", w / 2, h / 2);
+        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      } else {
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "bold " + Math.max(10, 18 * a.scale * r.s) + "px 'Microsoft JhengHei'";
+        ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.6)";
+        ctx.strokeText(a.text || "文字", w / 2, h / 2);
+        ctx.fillStyle = "#ffd76a"; ctx.fillText(a.text || "文字", w / 2, h / 2);
+        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.lineWidth = 1.5;
+      }
+      if (i === active) {
+        ctx.strokeStyle = "#ffd76a"; ctx.lineWidth = 1.5;
+        ctx.strokeRect(0, 0, w, h);
+      }
+      ctx.restore();
+      ctx.fillStyle = "#ff3b30"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(r.x + a.x * r.s, r.y + a.y * r.s, 4, 0, 7); ctx.fill(); ctx.stroke();
+    });
+  }
+  if (gridOn) {
+    ctx.strokeStyle = "rgba(255,255,255,.08)"; ctx.lineWidth = 1;
+    for (let gx = 0; gx <= STW; gx += 64) { line(r.x + gx * r.s, r.y, r.x + gx * r.s, r.y + r.h); }
+    for (let gy = 0; gy <= STH; gy += 64) { line(r.x, r.y + gy * r.s, r.x + r.w, r.y + gy * r.s); }
+    ctx.strokeStyle = "rgba(212,175,55,.45)";
+    line(r.x + r.w / 2, r.y, r.x + r.w / 2, r.y + r.h);
+    line(r.x, r.y + r.h / 2, r.x + r.w, r.y + r.h / 2);
+  }
+  ctx.strokeStyle = "#5a4a32"; ctx.lineWidth = 2;
+  ctx.strokeRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+  ctx.fillStyle = "#8a7a5e"; ctx.font = "11px Consolas";
+  ctx.fillText(stageFree ? "基準圖 " + STW + "×" + STH : "畫布 " + STW + "×" + STH, r.x, r.y - 6);
+  if (rect) {
+    const x = Math.min(rect.x0, rect.x1), y = Math.min(rect.y0, rect.y1);
+    const w = Math.abs(rect.x1 - rect.x0), h = Math.abs(rect.y1 - rect.y0);
+    ctx.strokeStyle = "#2e8b57"; ctx.fillStyle = "rgba(46,139,87,.15)"; ctx.lineWidth = 1.5;
+    ctx.fillRect(r.x + x * r.s, r.y + y * r.s, w * r.s, h * r.s);
+    ctx.strokeRect(r.x + x * r.s, r.y + y * r.s, w * r.s, h * r.s);
+  }
+  if (strokes.length) {
+    strokes.forEach(s => {
+      ctx.strokeStyle = s.color; ctx.lineWidth = Math.max(1.5, 3 * r.s);
+      ctx.lineJoin = "round"; ctx.lineCap = "round";
+      ctx.beginPath();
+      s.pts.forEach((p, i) => { const px = r.x + p.x * r.s, py = r.y + p.y * r.s; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+      ctx.stroke();
+    });
+  }
+  if (drag && drag.kind === "pen") {
+    ctx.strokeStyle = penColor; ctx.lineWidth = Math.max(1.5, 3 * r.s);
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    ctx.beginPath();
+    drag.pts.forEach((p, i) => { const px = r.x + p.x * r.s, py = r.y + p.y * r.s; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    ctx.stroke();
+  }
+  if (mouse) {
+    const mx = r.x + mouse.x * r.s, my = r.y + mouse.y * r.s;
+    ctx.strokeStyle = "rgba(255,215,106,.35)"; ctx.lineWidth = 1;
+    line(r.x, my, r.x + r.w, my); line(mx, r.y, mx, r.y + r.h);
+  }
+}
+function line(a, b, c, d) { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); }
+/* ── 來源辨識：dHash 指紋比對素材索引（產線＝素材索引產線.py）── */
+function dhashJS(img) {
+  const c = document.createElement("canvas"); c.width = 9; c.height = 8;
+  const x = c.getContext("2d");
+  x.fillStyle = "#000"; x.fillRect(0, 0, 9, 8);   /* 透明處壓黑——與產線一致 */
+  x.drawImage(img, 0, 0, 9, 8);
+  const d = x.getImageData(0, 0, 9, 8).data;
+  const g = [];
+  for (let i = 0; i < d.length; i += 4) g.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+  let h = "";
+  for (let row = 0; row < 8; row++) {
+    let nib = "";
+    for (let col = 0; col < 8; col++) nib += (g[row * 9 + col] > g[row * 9 + col + 1]) ? "1" : "0";
+    h += parseInt(nib, 2).toString(16).padStart(2, "0");
+  }
+  return h;
+}
+function ham(a, b) {
+  let d = 0;
+  for (let i = 0; i < 16; i += 4) {
+    let v = parseInt(a.substr(i, 4), 16) ^ parseInt(b.substr(i, 4), 16);
+    while (v) { d += v & 1; v >>= 1; }
+  }
+  return d;
+}
+function safeIdentify(img) {
+  try { return identify(img); }
+  catch (e) {
+    const el = $("err"); el.style.display = "block";
+    el.textContent += "Ⓒ 來源辨識失敗（不影響擺放）：" + e.message + "\n";
+    return null;
+  }
+}
+function identify(img) {
+  const box = $("srcBox");
+  if (typeof 素材索引 === "undefined" || !素材索引 || !素材索引.length) {
+    box.innerHTML = "索引未建——跑「素材索引產線.py」再開"; return null;
+  }
+  const h = dhashJS(img);
+  const top = 素材索引.map(e => ({ e, d: ham(h, e.h8) })).sort((x, y) => x.d - y.d).slice(0, 3);
+  const best = top[0];
+  if (best && best.d <= 8) {
+    box.innerHTML = "🔍 來源：<b style='color:#8fe38f'>" + best.e.p + "</b>（" + best.e.w + "×" + best.e.h + "）" +
+      (best.d > 0 ? "　指紋差 " + best.d : "");
+    return { p: best.e.p, w: best.e.w, h: best.e.h };
+  }
+  box.innerHTML = "未比對到庫存素材——可能是新圖或合成截圖" +
+    (top.length ? "<br>最近似：" + top.map(s => s.e.p.split("\\").pop() + "（差" + s.d + "）").join("、") : "");
+  return null;
+}
+function size(a) {
+  if (a.kind === "img" || !a.kind) return { w: a.img.width * a.scale, h: a.img.height * a.scale };   /* 防禦：缺 kind 欄但有圖＝當圖片算 */
+  return { w: a.w0 * a.scale, h: a.h0 * a.scale };
+}
+function anchorOff(a) {
+  const w = size(a).w, h = size(a).h;
+  if (a.anchor === "top-left") return { ax: 0, ay: 0 };
+  if (a.anchor === "center") return { ax: w / 2, ay: h / 2 };
+  return { ax: w / 2, ay: h };
+}
+function addUI(kind) {
+  if (mode !== "B") { flash("UI 擺放在試擺模式用"); return; }
+  const a = { kind, text: kind === "button" ? "按鈕" : "文字標籤",
+    w0: kind === "button" ? 120 : 86, h0: kind === "button" ? 44 : 28,
+    x: STW / 2, y: STH / 2, scale: 1, rot: 0, anchor,
+    name: (kind === "button" ? "按鈕" : "文字") + (assets.filter(x => x.kind === kind).length + 1) };
+  assets.push(a); active = assets.length - 1;
+  syncPanel(); updateExport(); flash(a.name + " 已上舞台——拖到位、右欄可改文字");
+}
+function editAssetText() {
+  if (active < 0 || !assets[active] || !assets[active].kind) { flash("先在畫布上點選一個 UI 元件"); return; }
+  const t = prompt("輸入文字：", assets[active].text);
+  if (t === null) return;
+  assets[active].text = t;
+  if (assets[active].kind === "label") assets[active].w0 = Math.max(40, t.length * 19 + 10);
+  syncPanel(); updateExport(); draw();
+}
+function loop() { draw(); requestAnimationFrame(loop); }
+
+/* ── 滑鼠 ── */
+cv.addEventListener("pointerdown", e => {
+  const p = toStage(e); moved = 0;
+  if (penOn) {
+    if (mode === "B") {
+      for (let i = assets.length - 1; i >= 0; i--) {
+        const off = anchorOff(assets[i]), sz = size(assets[i]), w = sz.w, h = sz.h;
+        const x0 = assets[i].x - off.ax, y0 = assets[i].y - off.ay;
+        if (p.x >= x0 && p.x <= x0 + w && p.y >= y0 && p.y <= y0 + h) {
+          active = i; syncPanel();
+          flash("選了 " + assets[i].name + "——要拖它先把畫筆收掉（✏️ 再按一次）");
+          return;
+        }
+      }
+    }
+    drag = { kind: "pen", pts: [p] }; return;   /* 畫筆優先：量測/擺放暫停 */
+  }
+  if (mode === "B") {
+    for (let i = assets.length - 1; i >= 0; i--) {
+      const off = anchorOff(assets[i]), sz = size(assets[i]), w = sz.w, h = sz.h;
+      const x0 = assets[i].x - off.ax, y0 = assets[i].y - off.ay;
+      if (p.x >= x0 && p.x <= x0 + w && p.y >= y0 && p.y <= y0 + h) {
+        active = i; drag = { kind: "asset", i, dx: p.x - assets[i].x, dy: p.y - assets[i].y };
+        syncPanel(); return;
+      }
+    }
+    if (!bg.locked && bg.img) {
+      const bw = bg.img.width * bg.scale, bh = bg.img.height * bg.scale;
+      if (p.x >= bg.x && p.x <= bg.x + bw && p.y >= bg.y && p.y <= bg.y + bh) {
+        drag = { kind: "bg", dx: p.x - bg.x, dy: p.y - bg.y }; return;
+      }
+    }
+  }
+  drag = { kind: "rect", x0: p.x, y0: p.y };
+});
+cv.addEventListener("pointermove", e => {
+  const p = toStage(e); mouse = p;
+  $("live").textContent = fmt(p.x, p.y);
+  $("liveSub").textContent = "原始視窗位置也在換算內（縮放比 " + stageScreen().s.toFixed(3) + "）";
+  if (drag) {
+    if (drag.kind === "pen") {
+      const q = drag.pts[drag.pts.length - 1];
+      if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > 1) drag.pts.push(p);
+    }
+    else if (drag.kind === "asset") { assets[drag.i].x = p.x - drag.dx; assets[drag.i].y = p.y - drag.dy; syncPanel(); }
+    else if (drag.kind === "bg") { bg.x = p.x - drag.dx; bg.y = p.y - drag.dy; }
+    else { rect = { x0: drag.x0, y0: drag.y0, x1: p.x, y1: p.y }; moved = Math.max(moved, Math.abs(p.x - drag.x0) + Math.abs(p.y - drag.y0)); showRect(); }
+  }
+  if (mode === "B" && active >= 0) updateExport();
+});
+cv.addEventListener("pointerleave", () => { mouse = null; $("live").textContent = "-- , --"; });
+document.addEventListener("pointerup", e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.kind === "pen") { if (d.pts.length > 1) strokes.push({ color: penColor, pts: d.pts }); return; }
+  if (d.kind === "rect" && rect) {
+    const x = Math.round(Math.min(rect.x0, rect.x1)), y = Math.round(Math.min(rect.y0, rect.y1));
+    const w = Math.round(Math.abs(rect.x1 - rect.x0)), h = Math.round(Math.abs(rect.y1 - rect.y0));
+    lastRect = { x, y, w, h };
+    if (moved > 4) {
+      showRect();
+      addPoint("矩形 x:" + x + " y:" + y + " w:" + w + " h:" + h, "x:" + x + " y:" + y + " w:" + w + " h:" + h);
+      copyText("x: " + x + " y: " + y + " w: " + w + " h: " + h);
+    }
+    rect = null;
+  } else if (d.kind === "rect" && moved <= 4) {
+    const p = toStage(e);
+    addPoint("(" + Math.round(p.x) + ", " + Math.round(p.y) + ")", fmt(p.x, p.y));
+    copyText(fmt(p.x, p.y));
+  }
+});
+function showRect() {
+  if (rect) {
+    const x = Math.round(Math.min(rect.x0, rect.x1)), y = Math.round(Math.min(rect.y0, rect.y1));
+    const w = Math.round(Math.abs(rect.x1 - rect.x0)), h = Math.round(Math.abs(rect.y1 - rect.y0));
+    $("rectOut").innerHTML = "拖曳中：x: " + x + "　y: " + y + "<br>寬: " + w + "　高: " + h;
+  } else if (lastRect) {
+    $("rectOut").innerHTML = "x: " + lastRect.x + "　y: " + lastRect.y +
+      "<br>寬: " + lastRect.w + "　高: " + lastRect.h;
+  }
+}
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  const p = toStage(e);
+  if (mode === "B" && active >= 0 && !e.ctrlKey) {
+    const a = assets[active];
+    a.scale = Math.max(0.02, Math.min(12, a.scale * (e.deltaY < 0 ? 1.05 : 0.952)));
+    syncPanel(); updateExport();
+  } else {
+    const r0 = stageScreen(), s0 = r0.s;
+    view.zoom = Math.max(0.3, Math.min(5, view.zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+    const s1 = stageScreen().s;
+    /* 錨定縮放：讓游標下的舞台點不動 */
+    const scr = { x: r0.x + p.x * s0, y: r0.y + p.y * s0 };
+    const r1 = stageScreen();
+    view.ox += scr.x - (r1.x + p.x * s1);
+    view.oy += scr.y - (r1.y + p.y * s1);
+  }
+}, { passive: false });
+window.addEventListener("keydown", e => {
+  /* 旋轉：Q 逆時針 / E 順時針，一次 5°（Shift＝15°），以錨點為圓心 */
+  const k = e.key.toLowerCase();
+  if (mode === "B" && active >= 0 && (k === "q" || k === "e")) {
+    e.preventDefault();
+    const a = assets[active], step = e.shiftKey ? 15 : 5;
+    a.rot = (((a.rot || 0) + (k === "e" ? step : -step)) % 360 + 360) % 360;
+    if (a.rot > 180) a.rot -= 360;
+    syncPanel(); draw();
+  }
+  if (mode === "B" && active >= 0 && e.key.startsWith("Arrow")) {
+    e.preventDefault();
+    const step = e.shiftKey ? 10 : 1;
+    const a = assets[active];
+    if (e.key === "ArrowLeft") a.x -= step; if (e.key === "ArrowRight") a.x += step;
+    if (e.key === "ArrowUp") a.y -= step; if (e.key === "ArrowDown") a.y += step;
+    syncPanel(); updateExport();
+  }
+});
+
+/* ── 圖檔進場 ── */
+let fileRole = "auto";
+function pickFile(role) {
+  if (role !== "A" && mode !== "B") { setMode("B"); flash("素材要擺上舞台——已幫你切到試擋模式"); }
+  fileRole = role === "auto" ? (mode === "B" ? (bg.img ? "asset" : "bg") : "A") : role;
+  $("fpick").click();
+}
+$("fpick").addEventListener("change", e => { if (e.target.files[0]) loadImageFile(e.target.files[0]); e.target.value = ""; });
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => {
+  e.preventDefault();
+  fileRole = "auto";   /* 拖曳＝全新意圖：不沿用上次按鈕的路由 */
+  if (e.dataTransfer.files[0]) loadImageFile(e.dataTransfer.files[0]);
+});
+window.addEventListener("paste", e => {
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  fileRole = "auto";   /* 貼上＝全新意圖：量測模式貼圖永遠是截圖，不會莫名變成看不見的素材 */
+  for (const it of items) {
+    if (it.type.startsWith("image/")) {
+      loadImageFile(it.getAsFile());
+      e.preventDefault(); return;
+    }
+  }
+});
+function loadImageFile(file) {
+  const img = new Image();
+  img.onerror = () => {
+    addLog("❌ 載入失敗：" + (file.name || "貼圖") + "——檔案讀不出來（雲端未下載／0 位元組／格式不支援）");
+    flash("載入失敗——看右欄載入紀錄");
+  };
+  img.onload = () => {
+    let role = fileRole === "auto" ? (mode === "B" ? (bg.img ? "asset" : "bg") : "A") : fileRole;
+    const trans = mode === "B" ? alphaRatio(img) : 0;
+    if (mode === "B" && role === "bg" && trans > 0.3) role = "asset";   /* 聰明路由：透明 PNG 不是背景 */
+    addLog("收到 " + (file.name || "貼圖") + " " + img.width + "×" + img.height +
+      (trans > 0.3 ? "（透明圖）" : "") + " → " +
+      (role === "A" ? "量測截圖" : role === "bg" ? "背景層" : "素材層"));
+    flash("收到圖檔 " + img.width + "×" + img.height + " → 路由：" +
+      (role === "A" ? "量測截圖" : role === "bg" ? "背景層" : "素材層"));
+    if (role === "A") {
+      imgA = img;
+      imgA.srcInfo = safeIdentify(img);
+      const r169 = Math.abs(img.width / img.height - 16 / 9) / (16 / 9) <= 0.02;
+      if (r169 && stageFree) {
+        stageFree = false; STW = 1280; STH = 720;
+        $("stageSel").value = "1280x720";
+        flash("偵測到 16:9 截圖——已切回遊戲舞台 1280×720（拉滿比對）");
+      } else if (!r169 && !stageFree) {
+        stageFree = true; STW = img.width; STH = img.height;
+        $("stageSel").value = "free";
+        flash("圖檔 " + img.width + "×" + img.height + " 不是 16:9——已切「無邊界」，座標＝圖檔原始 px");
+      } else {
+        flash(stageFree ? "已進場（無邊界・座標＝圖檔 px）" : "截圖已進場（量測模式）");
+      }
+    } else if (role === "bg") {
+      if (bg.img) addLog("注意：背景被整張替換了——素材要走「➕ 加入素材」");
+      if (stageFree) {
+        bg = { img, x: 0, y: 0, scale: 1, locked: false };
+        STW = img.width; STH = img.height;
+      } else {
+        const s = Math.min(STW / img.width, STH / img.height);
+        bg = { img, x: (STW - img.width * s) / 2, y: (STH - img.height * s) / 2, scale: s, locked: false };
+      }
+      bg.srcInfo = safeIdentify(img);
+      syncLock(); flash(stageFree ? "背景已進場＝基準圖（" + STW + "×" + STH + "）——擺好後按 🔒 鎖定"
+                                 : "背景已進場——擺好後按 🔒 鎖定");
+    } else {
+      const a = { kind: "img", img, x: STW / 2, y: STH / 2, scale: Math.min(400 / img.width, 1.2), rot: 0, anchor, name: "素材" + (assets.length + 1) };   /* 修正：素材物件缺 kind 欄時尺寸被誤算成 UI 尺寸→NaN＝永久隱形 */
+      a.srcInfo = safeIdentify(img);
+      assets.push(a); active = assets.length - 1;
+      addLog("素材「" + a.name + "」已上場 " + Math.round(size(a).w) + "×" + Math.round(size(a).h) + " @ (" + Math.round(a.x) + ", " + Math.round(a.y) + ")");
+      updateAssetBox(); updateExport();
+      flash(a.name + " 已上舞台：" + Math.round(size(a).w) + "×" + Math.round(size(a).h) + " @ (" + Math.round(a.x) + ", " + Math.round(a.y) + ")（錨點＝紅點）");
+    }
+    syncPanel();
+  };
+  img.src = URL.createObjectURL(file);
+}
+
+/* ── 面板同步 ── */
+function syncLock() { $("bLock").textContent = bg.locked ? "🔒 背景已鎖" : "🔓 背景未鎖"; $("bLock").classList.toggle("on", bg.locked); }
+function toggleLock() { bg.locked = !bg.locked; syncLock(); draw(); }
+function syncPanel() {
+  if (active >= 0 && assets[active]) {
+    const a = assets[active], off = anchorOff(a);
+    $("assetBox").innerHTML = "使用中：<b>" + a.name + "</b>（" + assets.length + " 張在場）<br>" +
+      "顯示 " + Math.round(size(a).w) + "×" + Math.round(size(a).h) +
+      "｜縮放 " + a.scale.toFixed(2) + "｜旋轉 " + Math.round(a.rot || 0) + "°｜錨點座標 " + Math.round(a.x) + " , " + Math.round(a.y) +
+      (a.kind ? "｜<a href=\"#\" onclick=\"editAssetText();return false\" style=\"color:#ffd76a\">✏ 改文字</a>" : "");
+  } else $("assetBox").textContent = mode === "B" ? "把 PNG 拖進來或按「加入素材」" : "量測模式不用素材";
+  if (mode === "B") updateExport();
+}
+function updateExport() {
+  if (mode !== "B" || active < 0) { $("exp").textContent = "{ }"; $("bExp").classList.add("hidden"); return; }
+  const a = assets[active], off = anchorOff(a), sz = size(a);
+  const w = Math.round(sz.w), h = Math.round(sz.h);
+  let t;
+  if (unit === "pct") {
+    const rel = bgBase() && $("relBg").checked && bg.img;
+    if (rel) {
+      const bw = bg.img.width * bg.scale, bh = bg.img.height * bg.scale;
+      t = '{ xPct: "' + (100 * (a.x - bg.x) / bw).toFixed(1) + '%", yPct: "' + (100 * (a.y - bg.y) / bh).toFixed(1) +
+          '%", w: ' + w + ", h: " + h + ", scale: " + a.scale.toFixed(2) + ", rot: " + Math.round(a.rot || 0) + ', anchor: "' + a.anchor + '"' +
+          (a.kind ? ', text: "' + (a.text || "").replace(/"/g, '\\"') + '"' : "") + ' } //（背景基準）';
+    } else {
+      t = '{ xPct: "' + (100 * a.x / STW).toFixed(1) + '%", yPct: "' + (100 * a.y / STH).toFixed(1) +
+          '%", w: ' + w + ", h: " + h + ", scale: " + a.scale.toFixed(2) + ", rot: " + Math.round(a.rot || 0) + ', anchor: "' + a.anchor + '"' +
+          (a.kind === "button" || a.kind === "label" ? ', text: "' + (a.text || "").replace(/"/g, '\\"') + '"' : "") +
+          (a.srcInfo ? ', src: "' + a.srcInfo.p + '"' : "") + ' }';
+    }
+  } else {
+    t = '{ x: ' + Math.round(a.x) + ", y: " + Math.round(a.y) + ", w: " + w + ", h: " + h +
+        ", scale: " + a.scale.toFixed(2) + ", rot: " + Math.round(a.rot || 0) + ', anchor: "' + a.anchor + '"' +
+        (a.kind === "button" || a.kind === "label" ? ', text: "' + (a.text || "").replace(/"/g, '\\"') + '"' : "") +
+        (a.srcInfo ? ', src: "' + a.srcInfo.p + '"' : "") + ' }';
+  }
+  $("exp").textContent = t; $("bExp").classList.remove("hidden");
+}
+function copyExport() { copyText($("exp").textContent); }
+function updateAssetBox() { syncPanel(); }
+function delAsset() {
+  if (active < 0) return;
+  assets.splice(active, 1);
+  active = assets.length ? Math.min(active, assets.length - 1) : -1;
+  updateAssetBox(); updateExport(); flash("已刪除。");
+}
+
+/* ── 清單 ── */
+function addPoint(label, copyTextValue) {
+  points.push({ label, copy: copyTextValue });
+  renderList();
+}
+function renderList() {
+  $("list").innerHTML = points.map((p, i) =>
+    '<div onclick="copyText(points[' + i + '].copy)"><span>' + (i + 1) + '. ' + p.label + '</span><span class="x" onclick="delPoint(event,' + i + ')">✕</span></div>'
+  ).join("");
+}
+function delPoint(e, i) { e.stopPropagation(); points.splice(i, 1); renderList(); }
+function copyList() { if (points.length) copyText(points.map(p => p.copy).join("\n")); }
+function clearList() { points = []; renderList(); }
+
+/* ── 複製 ── */
+function copyText(t) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).then(() => flash("已複製 → " + t)).catch(() => fallbackCopy(t));
+  } else fallbackCopy(t);
+}
+function fallbackCopy(t) {
+  const ta = document.createElement("textarea");
+  ta.value = t; document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); flash("已複製 → " + t); }
+  catch (e) { flash("複製失敗——請手動框選讀數板"); }
+  ta.remove();
+}
+let flashTimer = null;
+function flash(t) {
+  const el = $("flash"); el.textContent = t; el.style.opacity = 1;
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => el.style.opacity = 0, 1600);
+}
+function pasteTip() { flash("直接按 Ctrl+V 貼上截圖（Win+Shift+S 截完就能貼）"); }
+
+/* ── 模式與開關 ── */
+function setMode(m) {
+  mode = m;
+  $("mA").classList.toggle("on", m === "A"); $("mB").classList.toggle("on", m === "B");
+  $("bBg").classList.toggle("hidden", m === "A"); $("bAsset").classList.toggle("hidden", m === "A");
+  $("bFit").classList.toggle("hidden", m === "B"); $("bDelBox").style.display = m === "B" ? "block" : "none";
+  $("gB").style.display = m === "B" ? "flex" : "none";
+  $("bPaste").textContent = m === "A" ? "📋 貼截圖（Ctrl+V）" : "📋 貼圖（無背景→當背景）";
+  if (m === "B") addRelBgToggle();
+  $("coordMode").textContent = m === "A" ? "舞台 px" : "舞台 px（錨點＝紅點）";
+  $("hints").innerHTML = m === "A"
+    ? "① Ctrl+V 貼遊戲截圖（視為整個舞台）<br>② 滑鼠移動＝十字線＋即時座標<br>③ 單擊＝複製座標＋記清單<br>④ 拖曳＝量矩形寬高，放開自動複製<br>⑤ 滾輪＝縮放畫面（座標自動換算）"
+    : "① 載入背景 → 拖到跟遊戲一樣的位置 → 🔒 鎖定<br>② 加入素材 PNG → 拖擺、滾輪縮放（錨點不動）<br>③ 方向鍵 1px 精修（Shift＝10px）<br>④ Q／E＝旋轉 5°（Shift＝15°，錨點不動）<br>⑤ 匯出 JSON：x/y＝紅點（錨點）座標、rot＝角度<br>⑥ % 模式＋鎖背景＝可切「背景基準 %」<br>⑦ Ctrl+滾輪＝縮放畫面";
+  syncPanel(); draw();
+}
+function setUnit(u) {
+  unit = u;
+  $("u0").classList.toggle("on", u === "px"); $("u1").classList.toggle("on", u === "pct");
+  $("coordMode").textContent = (mode === "A" ? "舞台 " : "舞台 ") + (u === "px" ? "px" : "%");
+  if (u === "pct" && mode === "B") addRelBgToggle(); draw();
+}
+function addRelBgToggle() {
+  if ($("relBg")) return;
+  const lb = document.createElement("label");
+  lb.id = "relBg"; lb.style.cssText = "display:block;margin-top:4px;font-size:12px;color:#b8a888;cursor:pointer;";
+  lb.innerHTML = '<input type="checkbox" style="vertical-align:-2px"> 以「背景圖」為 % 基準（需已鎖背景）';
+  $("liveSub").parentNode.insertBefore(lb, $("liveSub").nextSibling);
+  lb.querySelector("input").addEventListener("change", () => { if (active >= 0) updateExport(); draw(); });
+}
+function setAnchor(a) {
+  anchor = a;
+  ["an0", "an1", "an2"].forEach((id, i) => $(id).classList.toggle("on", ["top-left", "bottom-center", "center"][i] === a));
+  if (active >= 0) { assets[active].anchor = a; syncPanel(); updateExport(); }
+}
+function toggleGrid() { gridOn = !gridOn; $("bGrid").classList.toggle("on", gridOn); draw(); }
+function toggleFit() {
+  fit = fit === "fill" ? "contain" : "fill";
+  $("bFit").textContent = fit === "fill" ? "貼合：拉滿" : "貼合：等比";
+  $("bFit").classList.toggle("on", fit === "contain");
+}
+function resetView() { view = { zoom: 1, ox: 0, oy: 0 }; }
+/* ── 畫筆標註層 ── */
+function togglePen() {
+  penOn = !penOn;
+  $("bPen").classList.toggle("on", penOn);
+  $("penColors").style.display = penOn ? "flex" : "none";
+  flash(penOn ? "畫筆開——直接在圖上圈畫（量測暫停）" : "畫筆收");
+}
+function setPenColor(c, i) {
+  penColor = c;
+  ["pc0", "pc1", "pc2"].forEach((id, k) => $(id).classList.toggle("on", k === i));
+}
+function undoStroke() { strokes.pop(); }
+function clearStrokes() { strokes = []; flash("筆跡已清。"); }
+function exportShot() {
+  draw();
+  cv.toBlob(b => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(b);
+    const t = new Date(), z = n => String(n).padStart(2, "0");
+    a.download = "標註_" + t.getFullYear() + z(t.getMonth() + 1) + z(t.getDate()) + "_" + z(t.getHours()) + z(t.getMinutes()) + ".png";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  });
+  flash("標註圖已匯出（連底圖帶筆跡）。");
+}
+
+/* 自檢門四：?demo=test4 完整情境＝背景＋鎖定＋丟素材＋模擬拖曳 */
+if (new URLSearchParams(location.search).get("demo") === "test4") {
+  const b = new Image();
+  b.onload = () => {
+    setMode("B");   /* 必須在 onload 內：檔尾啟動區的 setMode("A") 會蓋掉區塊層的設定 */
+    bg = { img: b, x: 0, y: 0, scale: Math.min(STW / b.width, STH / b.height), locked: true };
+    syncLock();
+    const s = new Image();
+    s.onload = () => {
+      const c = document.createElement("canvas"); c.width = s.width; c.height = s.height;
+      c.getContext("2d").drawImage(s, 0, 0);
+      c.toBlob(bl => {
+        fileRole = "asset";
+        loadImageFile(new File([bl], "測試_量杯.png", { type: "image/png" }));
+        setTimeout(() => {
+          const r = stageScreen(), a = assets[0];
+          const sx = r.x + a.x * r.s, sy = r.y + a.y * r.s;
+          cv.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: sx, clientY: sy }));
+          window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: sx + 80, clientY: sy - 40 }));
+          document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: sx + 80, clientY: sy - 40 }));
+          document.title = "T4:素材" + assets.length + "張@" + Math.round(a.x) + "," + Math.round(a.y);
+          addLog("自檢四：背景已鎖＋素材已上場＋模擬拖曳後落在 (" + Math.round(a.x) + ", " + Math.round(a.y) + ")");
+        }, 400);
+      });
+    };
+    s.src = "sample_assets/樣本素材.png";
+  };
+  b.src = "sample_assets/樣本背景.png";
+}
+
+/* 自檢門五：?demo=test5 旋轉驗證＝素材轉 30°，以錨點（底部中心）為圓心，headless 驗收用 */
+if (new URLSearchParams(location.search).get("demo") === "test5") {
+  const t5 = new Image();
+  t5.onload = () => {
+    setMode("B");   /* 必須在 onload 內：檔尾啟動區的 setMode("A") 會蓋掉區塊層的設定 */
+    const a = { img: t5, x: STW / 2, y: STH / 2, scale: Math.min(300 / t5.width, 1.2), rot: 30, anchor, name: "旋轉測試", kind: "img" };
+    a.srcInfo = identify(t5);
+    assets.push(a); active = 0;
+    updateAssetBox(); updateExport();
+    let probe;
+    try { draw(); probe = "drawOK"; }
+    catch (err) { probe = "drawERR:" + err.message; }
+    try {   /* 畫布讀回探針：紅點錨點有沒有真被畫上去 */
+      const dd = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+      let red = 0, light = 0, clear = 0, total = 0;
+      for (let i = 0; i < dd.length; i += 16) {
+        total++;
+        if (dd[i+3] === 0) clear++;
+        if (dd[i] > 180 && dd[i+1] < 100 && dd[i+2] < 100) red++;
+        if (dd[i] > 150 && dd[i+1] > 150 && dd[i+2] > 150) light++;
+      }
+      probe += "|紅點" + red + "|亮" + light + "|透明" + Math.round(100*clear/total) + "%|畫布" + cv.width + "x" + cv.height + "|素材" + assets.length + "張";
+    } catch (err) { probe += "|讀回ERR:" + err.message; }
+    document.title = "T5:rot=" + a.rot + "|" + probe;
+    flash("自檢五：素材已轉 30°（圓心＝紅點錨點）");
+  };
+  t5.src = "sample_assets/樣本素材.png";
+}
+
+/* 自檢門三：?demo=test3 用真 File 物件走完整載入路（與使用者點擊相同的路） */
+if (new URLSearchParams(location.search).get("demo") === "test3") {
+  const src = new Image();
+  src.onload = () => {
+    setMode("B");   /* 同 test5：啟動區會蓋掉區塊層的模式設定 */
+    const c = document.createElement("canvas"); c.width = src.width; c.height = src.height;
+    c.getContext("2d").drawImage(src, 0, 0);
+    c.toBlob(b => {
+      const f = new File([b], "測試_量杯.png", { type: "image/png" });
+      fileRole = "asset";
+      loadImageFile(f);
+    });
+  };
+  src.src = "sample_assets/樣本素材.png";
+}
+
+/* 自檢門二：?demo=test2 驗素材上場可見性（headless 驗收用） */
+if (new URLSearchParams(location.search).get("demo") === "test2") {
+  const t2 = new Image();
+  t2.onload = () => {
+    setMode("B");   /* 同 test5：啟動區會蓋掉區塊層的模式設定 */
+    const a = { img: t2, x: STW / 2, y: STH / 2, scale: Math.min(400 / t2.width, 1.2), rot: 0, anchor, name: "測試素材", kind: "img" };
+    a.srcInfo = identify(t2);
+    assets.push(a); active = 0;
+    updateAssetBox(); updateExport();
+    document.title = "T2:" + assets.length + "張 " + Math.round(size(a).w) + "×" + Math.round(size(a).h);
+    flash("測試素材 " + Math.round(size(a).w) + "×" + Math.round(size(a).h) + " @ (" + Math.round(a.x) + ", " + Math.round(a.y) + ")");
+  };
+  t2.src = "sample_assets/樣本素材.png";
+}
+
+/* 自檢門：?demo=test 載一張已知庫存圖驗辨識（headless 驗收用） */
+if (new URLSearchParams(location.search).get("demo") === "test") {
+  const t = new Image();
+  t.onload = () => {
+    const info = identify(t);
+    document.title = "SELFTEST:" + (info ? info.p : "NONE");
+    flash("自檢：" + (info ? info.p : "未比對到"));
+  };
+  t.src = "sample_assets/樣本素材.png";
+}
+
+/* ── 啟動 ── */
+window.addEventListener("error", e => addLog("❌ JS 錯誤：" + e.message + " @行 " + e.lineno));   /* 不再無聲失敗 */
+window.addEventListener("resize", () => draw());
+setMode("A");
+addLog("對位標註器 v1.4 啟動——素材索引 " + (typeof 素材索引 !== "undefined" && 素材索引 ? 素材索引.length + " 張在庫" : "未載入"));
+loop();
+</script>
+</body>
+</html>
