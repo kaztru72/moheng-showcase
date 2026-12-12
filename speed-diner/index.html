@@ -262,6 +262,8 @@
   #開場幕.收 { opacity:0; visibility:hidden; pointer-events:none; }
   .開場語 { font-size:34px; font-weight:bold; color:#ffd76a; letter-spacing:3px;
     text-shadow:0 3px 0 #8a5a1e, 0 6px 14px rgba(0,0,0,.6); }
+  .開場語 .教學行 { display:block; font-size:18px; font-weight:normal; color:#e8dcc4;
+    letter-spacing:1px; margin-top:10px; text-shadow:0 2px 0 rgba(0,0,0,.5); }   /* 5.4 二輪：教學句降級副行，主句保持醒目 */
   #開場確定鈕 { border:none; border-radius:14px; padding:16px 48px; font-size:22px;
     font-weight:bold; color:#fff; background:#2e8b57; cursor:pointer;
     box-shadow:0 6px 0 #1d5c3a, 0 10px 18px rgba(0,0,0,.4); }
@@ -371,12 +373,12 @@
 <div id="封面">
   <div class="店名">速食店</div>
   <button type="button" id="開始鈕">開始遊戲</button>
-  <div class="封面註">音效素材：casper.tw 免費音效庫｜背景樂：The Sun — Alex McCulloch（CC0・OpenGameArt）</div>
+  <div class="封面註">音效素材：casper.tw 免費音效庫｜負評音效：Pixabay・Lesiakower｜背景樂：The Sun — Alex McCulloch（CC0・OpenGameArt）</div>
 </div>
 
 <div id="開場幕" class="收">
   <div id="開場食譜"></div>
-  <div class="開場語">在兩分鐘內盡可能的完成訂單吧!!<br>漢堡照食譜簽疊｜油鍋拖生料進鍋・倒數完拖上托盤｜飲料按住倒到綠線</div>
+  <div class="開場語">在兩分鐘內盡可能的完成訂單吧!!<span class="教學行">漢堡照食譜簽疊｜油鍋拖生料進鍋・倒數完拖上托盤｜飲料按住倒到綠線</span></div>
   <button type="button" id="開場確定鈕">確定</button>
 </div>
 
