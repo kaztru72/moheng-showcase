@@ -10,6 +10,7 @@
 |---|---|
 | [video-merger](./video-merger/) | 影片合併——拖拉合併多支影片的 Windows 桌面工具（Python + ffmpeg） |
 | [art-annotator](./art-annotator/) | 墨衡對位標註器——遊戲／美術協作用的座標語言儀器（主體單一 HTML，零安裝） |
+| [speed-diner](./speed-diner/) | 速食店——1280×720 網頁小遊戲：兩分鐘廚房生存戰，接單油炸調飲料（瀏覽器直開即玩） |
 
 ## 給評論者
 歡迎用 [Issues](https://github.com/kaztru72/moheng-showcase/issues) 留言——好用、難用、哪裡看不懂、哪裡做得不對，都算評論。半真半假的糖衣就不用了，謝謝。
