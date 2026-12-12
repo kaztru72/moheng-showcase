@@ -1077,9 +1077,9 @@ function 放拖(e) {
           落點 = t;
       }
       const 客 = $("桌" + t.slice(-1));
-      const 像 = 客 && 客.querySelector(".客人像");
-      if (像 && !像.classList.contains("隱藏")) {   /* 蟲修十：拖到客人身上放手也算送餐（小朋友容錯） */
-        const r = 像.getBoundingClientRect();
+      if (客) {   /* 老闆回饋 2026-12-12：整個客人槽（立牌＋氣泡＋本桌區域）都是熱區——
+         原只認 .客人像 圖片框＝判定太小；客人槽↔托盤一一對應，放大不會誤接鄰桌 */
+        const r = 客.getBoundingClientRect();
         if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)
           落點 = t;
       }
