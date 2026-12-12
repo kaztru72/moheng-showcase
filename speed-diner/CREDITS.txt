@@ -1,0 +1,22 @@
+【CREDITS・素材出處與授權】
+
+◆ 程式與介面
+  原創（作者方）。授權見同夾 LICENSE（MIT）。
+  誠實聲明：由人類提出需求、定規格、驗收品質；AI（大型語言模型 Agent，經 Bionic 平台協作）
+  負責程式施工與美術產線。美術素材為原創生成（部分檔案含 C2PA/AI 內容憑證，刻意保留）。
+
+◆ 音效（音效/ 資料夾）
+  doorbell.mp3、success.mp3、trombone.mp3 等：
+    來源：casper.tw 免費音效庫（https://casper.tw/sound-effects/）
+    授權：可自由使用、含商用與遊戲、不需標示出處（本作品仍主動標記，優於法定要求）。
+    限制：不得重新包裝成音效庫散布、不得用於訓練 AI（兩者本作品皆未觸犯）。
+    上游聲明：該站音效由 Stability AI 生成——Powered by Stability AI。
+  負評_錯誤音.mp3：
+    來源：Pixabay——Lesiakower「Error/Mistake - Incorrect Answer」（Pixabay Content License，免標示）。
+
+◆ 背景音樂
+  背景樂_太陽.mp3＝The Sun — Alex McCulloch
+    來源：OpenGameArt（CC0 公眾領域貢獻 1.0）。
+
+◆ 圖片素材（img/ 資料夾）
+  全部為作者方原創生成／程式繪製，無第三方素材。
