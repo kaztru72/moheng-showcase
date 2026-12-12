@@ -1,0 +1,1640 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<!-- 手機防快取第二道保險（2026-11-23）：主修在伺服器端 no-store 章，這組 meta 是頁面本體的備援提示 -->
+<title>速食店 L0.6.7</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; user-select:none;
+    -webkit-user-select:none; -webkit-touch-callout:none;   /* 手機長按＝選取模式剋星：iOS Safari 只認這兩行（老關 2026-11-23 回報） */
+    -webkit-tap-highlight-color:transparent; touch-action:manipulation; }   /* 點擊不高亮＋雙擊不放大多頁（互動件的 touch-action:none 照樣優先） */
+  html { height:100%; overflow:hidden; }
+  body {
+    position:fixed; inset:0;   /* 蟲修五（下炸物一幀下跳・第二輪）：headless 捲動全 0 但老闆實機仍跳——不再賭單一假設，把「文件可捲動」整個消滅：body 定著視窗後文件永遠無溢出，焦點捲入／彈性回彈／DPI 換算差全部失效 */
+    font-family:"Microsoft JhengHei","微軟正黑體",sans-serif;
+    background:#22150a; display:flex; align-items:center; justify-content:center;
+    overflow:hidden;
+  }
+  /* ===== 固定舞台 1280×720・等比縮放貼合視窗（L0.6.1・座標對位表永不漂） ===== */
+  /* 蟲修（老闆錄影實錘）：transform 不縮排版——舞台在版面上永遠佔 1280×720，
+     視窗比它小時頁面處於可捲動溢出狀態，點底部按鈕的瞬間瀏覽器把焦點元素
+     捲入可視區＝整頁下跳（下炸物閃一幀下降的真兇）。解法：外包貼合區，
+     排版尺寸隨縮放走，溢出從源頭消失。 */
+  /* 蟲修八（外審機制②根治）：外包裝同步容器退役——舞台自持定位：
+     position:fixed＋JS 算整數位移＋scale，跳脫 flex 置中依賴；
+     will-change 鎖死舞台圖層、contain 隔離內部變動，合成層樹不再隨內容增減重組 */
+  #貼合区 { display:contents; }
+  #舞台 { width:1280px; height:720px; position:fixed; left:0; top:0;
+    transform-origin:top left; will-change:transform; contain:strict;
+    display:flex; flex-direction:column; overflow:hidden; background:#f5ecd7;
+    border-radius:10px; box-shadow:0 12px 48px rgba(0,0,0,.65); }
+
+  /* ===== 頂欄 ===== */
+  #頂欄 { display:flex; align-items:center; gap:20px; padding:6px 20px;
+    background:#3e2c1b url('img/場景/頂欄.png') center/cover; color:#fff; flex:0 0 52px; }
+  #金錢 { font-size:30px; font-weight:bold; color:#ffd76a; position:relative; transition:transform .12s; }
+  #金錢.跳 { transform:scale(1.3); }
+  #統計 { font-size:14px; color:#d9c9a8; }
+  #訂單速報 { font-size:15px; color:#ffd76a; font-weight:bold;
+    background:rgba(40,25,10,.72); border-radius:8px; padding:4px 12px;
+    border:2px solid rgba(255,215,106,.4); }
+  /* 頂欄炸訊章已裁撤（蟲修五～十五結案・老闆拍板）：下鍋跳幀真兇，資訊鍋內倒數全有——判決書詳冊03 五・五十四 */
+  .頂鈕 { background:#6b5236; color:#fff; border:none; border-radius:10px;
+    padding:8px 16px; font-size:15px; font-weight:bold; cursor:pointer;
+    box-shadow:0 3px 0 #4a3826, inset 0 1px 0 rgba(255,255,255,.15); transition:transform .08s; }
+  .頂鈕:hover { background:#85653f; transform:translateY(-1px); }
+  #重來鈕 { margin-left:auto; }
+  .浮錢 { position:absolute; right:-10px; top:-8px; font-size:18px; font-weight:bold;
+    color:#8fe38f; animation:浮上 1s forwards; pointer-events:none; white-space:nowrap; }
+  @keyframes 浮上 { to { transform:translateY(-26px); opacity:0; } }
+
+  /* ===== 舞台：上廳下吧・單一畫面（2026-11-21 藍圖定案・免切換） ===== */
+  /* --- 上半：大廳＋四客人站位＋吧台托盤 --- */
+  #大廳 { flex:0 0 340px; display:flex; min-height:0; position:relative;  /* 定位錨：背景客的 absolute 以此為基準（修正版：先前抓到舞台座標＝全歪） */
+    background:
+      linear-gradient(rgba(50,28,8,.20), rgba(50,28,8,.20)),
+      url('img/場景/大廳背景_有客.jpg') center 30%/cover; }   /* 2026-11-23 回填：有客版背景（外部生成・構圖鎖定 1376×768・四位背景客已畫死在圖中）；無人原版保留在大廳背景.png（回改路徑：改回本行即退回） */
+  .客人槽 { flex:1 1 0; display:flex; flex-direction:column; align-items:center;
+    min-width:0; position:relative; padding-top:6px; }
+  .氣泡座 { flex:0 0 auto; width:100%; display:flex; justify-content:center;
+    min-height:100px; align-items:flex-end; }  /* 卡沉底：尾巴指向客人頭頂（外審①） */
+  /* 訂單卡＝點餐氣泡（客人即訂單） */
+  .訂單卡 { background:#fff; border-radius:18px; padding:10px 12px 8px; width:88%;
+    max-width:210px; box-shadow:0 4px 10px rgba(0,0,0,.22);
+    border:2.5px solid #e8d8b8; cursor:pointer; position:relative; animation:氣泡彈 .35s; }
+  .訂單卡::after { content:""; position:absolute; left:50%; bottom:-12px; margin-left:-9px;
+    border:9px solid transparent; border-top-color:#fff; filter:drop-shadow(0 2px 1px rgba(0,0,0,.12)); }
+  @keyframes 氣泡彈 { from { transform:translateY(18px) scale(.85); opacity:0; } }
+  .氣泡件列 { display:flex; justify-content:center; gap:8px; }
+  .氣泡件 { width:44px; height:44px; background-size:contain; background-position:center;
+    background-repeat:no-repeat; border-radius:10px; }
+  .耐心框 { margin-top:8px; height:10px; background:#efe6cf; border-radius:6px;
+    border:1px solid #dcc896; overflow:hidden; }
+  .耐心條 { height:100%; border-radius:4px; background:#5cb85c; transition:width .1s linear; }
+  .耐心條.注意 { background:#f0ad4e; } .耐心條.危險 { background:#d9534f; }
+  /* 食譜籤：點氣泡才展開的疊法提示（取代舊左欄黑板） */
+  .食譜籤 { display:none; margin-top:8px; border-top:2px dashed #e3d5b8; padding-top:6px;
+    font-size:13px; color:#6b5638; line-height:1.7; }
+  .食譜籤 b { color:#2e6b46; }
+  .訂單卡.開譜 .食譜籤 { display:block; }
+  .訂單卡.抖 { animation:抖 .4s; }
+  @keyframes 抖 { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)}
+    50%{transform:translateX(8px)} 75%{transform:translateX(-5px)} }
+  .訂單卡.飛走 { animation:飛走 .4s forwards; }
+  @keyframes 飛走 { to { transform:translate(60px,-50px) rotate(10deg); opacity:0; } }
+
+  .客人像 { flex:0 0 auto; width:150px; height:170px; margin-top:2px;
+    cursor:pointer; }  /* 蟲修十：點人即送餐的放大熱區；人物下緣的密合改由托盤帶加高負責（下方 margin-top:auto 釘底） */
+  .客人像.隱藏 { visibility:hidden; }
+  .客人像 svg { width:100%; height:100%; display:block; }
+  .客人像 img { width:100%; height:100%; object-fit:contain;
+    object-position:center bottom; display:block; transform:translateY(12px); }   /* 蟲修十補強：pointer-events 拿掉——圖片本身也要能點（點人＝送餐）。
+     蟲修十四：客人 PNG 底部自帶 6~11px 透明留白＋點狀去背切邊（實測 21 張圖），
+     縮進框後露出 5~8px 縫＝立牌浮在帶上「沒接到」（客人隨機出場，縫大小跟著人變）。
+     整體下沉 12px 讓切邊藏進托盤帶後方（帶在後面畫、不透明、蓋得住）＝跟哪個客人出場都密合 */
+  .客人像.慶祝 { animation:開心跳 .5s; }
+  @keyframes 開心跳 { 0%,100%{transform:translateY(0)} 40%{transform:translateY(-14px)} }
+
+  .櫃位托盤 { flex:0 0 80px; width:100%; display:flex; align-items:center;
+    justify-content:center; background:url('img/場景/吧台.png') center/100% 100%;
+    margin-top:auto; position:relative; }   /* 蟲修十修：帶加高到 80 並釘死槽底——上緣蓋住人物下緣約 10px＝密合，下緣貼平大廳底＝無縫；64px 時代槽底曾剩 22px 空隙露出地板（老闆截圖那條縫） */
+
+  /* --- 下半：吧台三區並排 --- */
+  #吧台 { flex:1 1 auto; display:flex; min-height:0; position:relative;
+    /* 櫃檯底落影：牆頂壓一層漸層暗帶，接住吧台圖的深色底緣＝交界有深度不生縫 */
+    background:linear-gradient(rgba(50,30,12,.26), rgba(50,30,12,0) 52px),
+      url('img/場景/廚房牆_v2.jpg') center bottom/cover; }   /* 蟲修十修：-4px 補丁退役（帶已釘底無縫）；老闆供圖：帶連續木檯面版・回改換回 廚房牆.png */
+  #回饋 { position:absolute; top:6px; right:12px; z-index:20;  /* 外審④：中間長條改右上角小提示，吧台與牆面視覺連貫 */
+    max-width:30%; background:rgba(40,25,10,.82); color:#ffe9b8; border-radius:10px;
+    padding:5px 12px; font-size:13px; line-height:1.5; text-align:center;
+    box-shadow:0 3px 8px rgba(0,0,0,.3); pointer-events:none; }
+  #回饋:empty { display:none; }
+  #回饋 .好 { color:#8fe38f; font-weight:bold; }
+  #回饋 .壞 { color:#ff9a8a; font-weight:bold; }
+
+  .台區 { min-width:0; display:flex; flex-direction:column; padding:12px 14px 10px; gap:8px; }
+  /* 老闆令（第一層藥方）：拆兩條虛線隔斷——三區之間不留網頁排版遺跡 */
+  #飲料區 { flex:0 0 270px; position:relative; }
+  #油炸區 { flex:0 0 400px; }
+  #漢堡區 { flex:1 1 auto; }
+  /* 檯面前緣線：背景圖磁磚與木檯面交界在舞台 y≈630，機台底部一律錨定此線 */
+  /* 老闆令：三區鈕列同一基準線——高度 96・底距一致・零高低差 */
+  #飲料機, #炸料架, #材料架 { flex:0 0 96px; }
+  #丟杯鈕 { position:absolute; right:12px; top:10px; }
+
+  /* 飲料機（色塊代役・美術進場換圖） */
+  #飲料上區 { flex:1 1 auto; display:flex; align-items:flex-end; justify-content:center;
+    gap:12px; min-height:0; }
+  #機台圖 { height:100%; max-height:222px; width:auto; object-fit:contain;
+    object-position:center bottom; margin-bottom:-26px;  /* 錨定檯面前緣線 y≈630 */
+    filter:drop-shadow(0 6px 5px rgba(74,46,34,.35)); }   /* 接觸陰影改暖棕色（外審④） */
+  /* 飲料機採元件圖上場後，按鈕列去框落底（同炸料架/材料架規格） */
+  #飲料機 { display:flex; align-items:center; justify-content:center; gap:10px; }
+  #飲料料架 { display:flex; gap:10px; }
+  #杯座 { flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:6px;
+    touch-action:none; cursor:grab; margin-bottom:-22px;  /* 杯底也錨到檯面線・少壓避免蓋到生料鈕 */
+    filter:drop-shadow(0 5px 4px rgba(74,46,34,.3)); }   /* 接觸陰影改暖棕色（外審④） */
+  /* 杯改真杯圖：老闆供量杯 PNG（img/場景/量杯.png・132×160）。改回原空杯：src 換回 img/場景/空杯.png＋杯身寬 118px＋液面 bottom:4%＋clip polygon(16,84,73,27)＋畫杯() 兩處換算式刪掉 */
+  #杯身 { width:132px; height:160px; border:none; background:transparent; position:relative; }
+  #液面 { position:absolute; left:0; right:0; bottom:6%; height:0%; background:#8e44ad;
+    clip-path:polygon(19% 0, 90% 0, 69% 100%, 40% 100%); }  /* 梯形＝量杯實測內壁：底 40~69%、頂 19~90%（100%液＝杯身直壁頂） */
+  #杯圖 { position:absolute; inset:0; width:100%; height:100%; object-fit:contain;
+    object-position:center bottom; pointer-events:none; }
+  #杯口線 { position:absolute; left:20%; right:11%; bottom:69%; border-top:3px dashed #2e8b57; z-index:2; }  /* left/right 照量杯內壁；bottom 由畫杯() 換算 */
+  #杯狀態 { width:132px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;  /* 蟲修五：徽章定寬鎖與杯同寬，文字換狀態不再擠壓同列機台圖；長說明改走訊息回饋 */
+    font-size:13px; font-weight:bold; color:#ffe9b8; text-align:center;
+    background:rgba(40,25,10,.55); border-radius:8px; padding:2px 10px; }
+
+  /* ===== 油炸區（蟲修九重做・2026-11-22 老闆定案）：三口獨立拉長油鍋滿版，整台機組圖退役 =====
+     狀態全用圖片替換：空＝井體圖｜炸中＝冒泡金黃｜炸好＝原本圖示（成品）｜炸黑＝焦黑圖
+     生料鈕改拖曳物件：拖進哪口鍋就炸哪口；炸黑不再點擊清除——拖去垃圾桶 */
+  #炸料架 { display:flex; gap:10px; justify-content:center; align-items:center; }
+  #油鍋列 { flex:1 1 auto; display:flex; align-items:flex-end; justify-content:center; min-height:0; }
+  .油鍋井 { flex:0 1 124px; height:186px; position:relative; touch-action:none; cursor:grab;
+    background:url('img/場景/油鍋井.png') center bottom/contain no-repeat;
+    filter:drop-shadow(0 5px 4px rgba(74,46,34,.3)); }
+  /* 蟲修十二（外審定案版）：油鍋內所有元素永遠佔位，只動 opacity 與文字——
+     進出鍋時渲染樹節點數與幾何邊界零變動 */
+  .油鍋物 { position:absolute; left:50%; bottom:6px; transform:translateX(-50%);
+    width:104px; height:104px; object-fit:contain; pointer-events:none; opacity:0; }
+  .油鍋語 { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:2px; font-size:12px; font-weight:bold; color:#fff;
+    text-shadow:0 1px 3px rgba(0,0,0,.55); pointer-events:none; }
+  .油鍋語 span { display:block; }
+  .語副 { font-size:10px; font-weight:normal; }
+  .倒數章 { position:absolute; right:5px; top:5px; background:rgba(0,0,0,.65);
+    color:#ffd76a; border-radius:8px; padding:2px 7px; font-size:13px; font-weight:bold;
+    opacity:0; pointer-events:none; }
+  #垃圾桶 { width:72px; height:72px; border-radius:50%; border:2.5px solid #4A2E22;
+    background:#7a5236; display:flex; align-items:center; justify-content:center;
+    margin-left:16px; flex:0 0 auto; }
+  #垃圾桶 svg { width:34px; height:34px; }
+  #垃圾桶.亮 { background:#8a3f22; box-shadow:0 0 0 3px rgba(230,126,34,.45); }
+
+  /* 漢堡區 */
+  /* 老闆令：砧板疊放區在上・原料列落底（照老闆參考圖） */
+  #漢堡主帶 { flex:1 1 auto; display:flex; align-items:flex-end; justify-content:center;
+    min-height:0; position:relative; }
+  #疊台 { display:flex; flex-direction:column; align-items:center;
+    justify-content:flex-end; gap:0; min-height:0; margin-bottom:-6px;  /* 老闆令：砧板上移（原 -26 錨定太低） */ }
+  #疊區 { display:flex; flex-direction:column-reverse; align-items:center; gap:0;
+    padding-bottom:0; margin-bottom:-70px; min-height:60px; justify-content:flex-start;   /* 下陷量：板放大後再加深（-30→-70），底皮落在板面上半＝真的著地 */
+    position:relative; z-index:2; left:-24px;  /* 疊區壓在砧板上：食材腳陷進板面（老闆令・工單②：下陷 -30）＋老闆實測「位置歪」：砧板把手在右佔約 9% 寬，疊區左移 24px 對準板身正中 */
+    touch-action:none; cursor:grab; }
+  .食材層 { width:170px; border-radius:8px; display:flex; align-items:center;
+    justify-content:center; color:#fff; font-size:13px; font-weight:bold;
+    text-shadow:0 1px 2px rgba(0,0,0,.45); background-size:cover; background-position:center;
+    animation:長高 .18s; box-shadow:0 2px 4px rgba(0,0,0,.25); }
+  @keyframes 長高 { from { transform:translateY(26px) scale(.7); opacity:.4; } }
+  /* 砧板恢復板狀：原圖 520×56 用 contain 等比呈現，不再被 cover 裁成細棒 */
+  #案板 { width:264px; height:128px; background:url('img/場景/案板_v2.png') center bottom/contain no-repeat;  /* 老闆令（2026-11-22 實測回報）：砧板放大 210×102→264×128・原圖 535×260 等比・回改換回 案板.png 300×34 */
+    filter:drop-shadow(0 5px 4px rgba(74,46,34,.3)); }   /* 接觸陰影改暖棕色（外審④） */
+  #漢堡控制 { position:absolute; right:16px; top:50%; transform:translateY(-50%);
+    display:flex; flex-direction:column; gap:8px; }
+  .大鈕 { border:2.5px solid #4A2E22; border-radius:12px; padding:12px 12px; font-size:15px;  /* 外審③：深咖啡描邊融入插畫 */
+    font-weight:bold; cursor:pointer; color:#fff; white-space:nowrap; }
+  #出餐鈕 { background:#2e8b57; } #出餐鈕:hover { background:#3aa569; }
+  #出餐鈕.抖 { animation:抖 .4s; }
+  #丟棄鈕 { background:#b8552e; font-size:14px; }
+  #丟棄鈕:hover { background:#d06538; }
+  #材料架 { display:flex; gap:6px; align-items:center; justify-content:center; min-width:0; }
+  /* 外審③＋老闆令：鐵盤只留漢堡六味；飲料/炸物鈕改圓形圖示鈕 */
+  #飲料料架 .食材鈕, #炸料架 .食材鈕 { width:66px; height:66px; padding:0;
+    border:2.5px solid #4A2E22; border-radius:50%; background:#fdf6e6; justify-content:center; }
+  #飲料料架 .食材鈕 span, #炸料架 .食材鈕 span { display:none; }
+  #飲料料架 .鈕圖, #炸料架 .鈕圖 { width:46px; height:40px; margin:0; }
+  #材料架 .食材鈕 { width:96px; background-position:center 6px; background-size:88px 48px; }
+  #材料架 .鈕圖 { width:66px; height:44px; margin:5px 0 3px; }
+  .食材鈕 { width:92px; border:none; border-radius:12px; padding:6px 4px 0;
+    font-size:11px; font-weight:bold; color:#4a3524; cursor:pointer;   /* 老闆改判（11-22 供鐵盤圖）：備料盤底取代純去背 */
+    background:url('img/場景/備料盤.png') center 6px/76px 40px no-repeat;
+    touch-action:none;   /* 外審④：生料鈕也擋原生指標回饋 */
+    transition:transform .08s;
+    display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .鈕圖 { width:54px; height:32px; margin:10px 0 6px; background-size:contain;
+    background-position:center; background-repeat:no-repeat; }
+  .食材鈕:active { transform:scale(.92); }
+  .食材鈕.按住中 { transform:scale(.94); filter:brightness(1.25); }
+  .半章 { position:absolute; right:4px; top:4px; background:#e67e22; color:#fff;
+    border-radius:6px; padding:1px 6px; font-size:12px; font-weight:bold; }
+  .小鈕 { border:2.5px solid #4A2E22; border-radius:10px; padding:8px 10px;
+    font-size:13px; font-weight:bold; color:#fff; cursor:pointer; background:#6b5236; }
+  .小鈕:hover { background:#85653f; }
+  /* 工單④：按鈕 emoji 換去背向量圖示（currentColor 跟按鈕底色） */
+  .鈕示 { width:1.05em; height:1.05em; fill:currentColor; vertical-align:-0.14em; margin-right:3px; }
+  /* 托盤改木盤元件圖（老闆供圖去背）：無框裸站・去背後直接扣在檯面上 */
+  .托盤 { width:150px; height:64px; background:url('img/場景/托盤.png') center/contain no-repeat; border:none;
+    display:flex; align-items:center; justify-content:center;
+    font-size:14px; font-weight:bold; color:#8a6238; flex:0 0 auto; cursor:pointer; position:relative;
+    text-shadow:0 1px 0 rgba(255,255,255,.5); }
+  .托盤.可送 { border-color:#2e8b57; box-shadow:0 0 0 3px rgba(46,139,87,.35); }
+  .拖影 { position:fixed; z-index:80; pointer-events:none; display:flex;
+    flex-direction:column; align-items:center; }   /* 蟲修十：drop-shadow 濾鏡拔除（拖影常駐化配套：減繪製成本） */
+  /* 外審②結案：大元件升層（translateZ(0)）維持預設開啟——A/B 對照門已拆除（跳幀真兇是頂欄炸訊章，與升層無關） */
+  body.gpu #機台圖, body.gpu #杯座, body.gpu #油炸機組, body.gpu #案板, body.gpu .拖影 {
+    transform:translateZ(0); }
+  .迷你層 { width:96px; border-radius:5px; font-size:11px; color:#fff; text-align:center;
+    line-height:16px; height:16px; text-shadow:0 1px 1px rgba(0,0,0,.4); }
+  .托件 { display:flex; flex-direction:column; gap:1px; align-items:center; position:relative;
+    padding:4px; cursor:grab; touch-action:none; }   /* ③(2026-11-23)：托盤件可拖去垃圾桶退貨——pad 擴大抓取熱區 */
+  .托件圖 { width:30px; height:30px; background-size:contain; background-position:center;
+    background-repeat:no-repeat; filter:drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+  .托盤列 { display:flex; gap:3px; align-items:center; justify-content:center; }
+
+  /* ===== 封面／通關幕／錯誤布幕 ===== */
+  #封面 { position:absolute; inset:0; z-index:50; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:22px;
+    transition:opacity .28s ease;   /* 蟲修五終章・真兇：開始畫面→遊戲是 display 硬切，全場景首幀合成閃空底——改淡出讓合成器有時間鋪場景 */
+    background:#5a3f22 url('img/場景/封面.png') center/cover; }
+  #封面.收 { opacity:0; visibility:hidden; pointer-events:none; }
+  #通關幕 { position:absolute; inset:0; z-index:60; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:22px; background:rgba(20,12,4,.92);
+    transition:opacity .28s ease; }   /* 同封面：硬切改淡出 */
+  #通關幕.收 { opacity:0; visibility:hidden; pointer-events:none; }
+  /* ===== 開場幕（限時制說明） ===== */
+  #開場幕 { position:absolute; inset:0; z-index:55; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:26px; background:rgba(20,12,4,.6);
+    transition:opacity .28s ease; }
+  #開場幕.收 { opacity:0; visibility:hidden; pointer-events:none; }
+  .開場語 { font-size:34px; font-weight:bold; color:#ffd76a; letter-spacing:3px;
+    text-shadow:0 3px 0 #8a5a1e, 0 6px 14px rgba(0,0,0,.6); }
+  #開場確定鈕 { border:none; border-radius:14px; padding:16px 48px; font-size:22px;
+    font-weight:bold; color:#fff; background:#2e8b57; cursor:pointer;
+    box-shadow:0 6px 0 #1d5c3a, 0 10px 18px rgba(0,0,0,.4); }
+  #開場確定鈕:hover { transform:translateY(-2px); }
+  /* 開場食譜看板：成品圖＋材料圖示＋箭頭（看圖學疊法） */
+  #開場食譜 { display:flex; flex-direction:column; gap:8px;
+    background:rgba(40,25,10,.78); border:2px solid rgba(255,215,106,.4);
+    border-radius:12px; padding:14px 22px; }
+  .食譜題 { font-size:15px; color:#d9c9a8; letter-spacing:2px; }
+  .食譜列 { display:flex; align-items:center; gap:8px; }
+  .食譜成品 { width:64px; }
+  .食譜名 { font-size:16px; font-weight:bold; color:#ffd76a; min-width:80px; }
+  .食譜件 { width:40px; height:40px; object-fit:contain; }
+  .食譜箭 { color:#ffd76a; font-size:20px; }
+  /* ===== 結算幕三鈕 ===== */
+  .結算鈕 { border:none; border-radius:14px; padding:16px 40px; font-size:22px;
+    font-weight:bold; color:#fff; cursor:pointer; transition:transform .08s; }
+  .結算鈕:hover { transform:translateY(-2px); }
+  #續戰鈕 { background:#2e8b57; box-shadow:0 6px 0 #1d5c3a, 0 10px 18px rgba(0,0,0,.4); }
+  #重開鈕 { background:#c07a2e; box-shadow:0 6px 0 #8a5420, 0 10px 18px rgba(0,0,0,.4); }
+  #回封面鈕 { background:#6b5236; box-shadow:0 6px 0 #4a3826, 0 10px 18px rgba(0,0,0,.4); }
+  #結算鈕列 { display:flex; gap:18px; }
+  #限時章 { font-size:15px; font-weight:bold; color:#fff;
+    background:rgba(40,25,10,.72); border-radius:8px; padding:4px 12px;
+    border:2px solid rgba(255,215,106,.4); }
+  #限時章.低時 { color:#ff9a8a; border-color:rgba(255,120,90,.7); }
+  .店名 { font-size:64px; font-weight:bold; color:#ffd76a; letter-spacing:8px;
+    text-shadow:0 4px 0 #8a5a1e, 0 8px 18px rgba(0,0,0,.6); }
+  .副題 { font-size:16px; color:#d9c9a8; letter-spacing:4px; }
+  #開始鈕 { border:none; border-radius:14px; padding:20px 64px; font-size:26px;
+    font-weight:bold; color:#fff; background:#2e8b57; cursor:pointer;
+    box-shadow:0 6px 0 #1d5c3a, 0 10px 18px rgba(0,0,0,.4); transition:transform .08s; }
+  #開始鈕:hover { transform:translateY(-2px); }
+  #開始鈕:active { transform:translateY(3px); box-shadow:0 3px 0 #1d5c3a; }
+  .封面註 { position:absolute; bottom:18px; font-size:12px; color:#8f7c5c; }
+
+  #錯誤布幕 { display:none; position:fixed; inset:0; background:rgba(40,20,5,.92);
+    color:#fff; padding:60px; overflow:auto; z-index:99; }
+  #錯誤布幕 h2 { color:#ffb44a; margin-bottom:16px; }
+  #錯誤布幕 li { margin:8px 0; font-size:17px; }
+  #錯誤布幕 p { margin-top:20px; color:#d9c9a8; line-height:1.7; }
+
+  /* 草稿標章：骨架期＝色塊與 SVG 代役，美術未進場 */
+  #草稿章 { position:fixed; left:8px; bottom:6px; z-index:40; font-size:11px;
+    color:rgba(80,50,10,.55); background:rgba(255,255,255,.45); border-radius:6px;
+    padding:2px 8px; pointer-events:none; }
+</style>
+</head>
+<body>
+
+<div id="貼合区">
+<div id="舞台">
+<div id="頂欄">
+  <div id="金錢">$0</div>
+  <div id="統計">已服務 0 張・負評 0 則・流失 0 張</div>
+  <div id="訂單速報">📩 待處理訂單：0 張</div>
+  <div id="限時章">⏱ --</div>
+  <button type="button" class="頂鈕" id="暫停鈕">暫停</button>
+  <button type="button" class="頂鈕" id="靜音鈕">音效</button>
+  <button type="button" class="頂鈕" id="重來鈕">重來</button>
+</div>
+  <!-- 座標對位表（L0.6.1 固定舞台 1280×720・美術進場照表換圖不換碼）：
+       頂欄 52px｜大廳 308px（四等分客人位・托盤N ↔ 桌N 一一對應）｜吧台 360px
+       下吧三區＝左 飲料區 270px｜中 油炸區 400px｜右 漢堡區 610px
+       三區鈕列同一基準線：高 96px・距底 10px -->
+  <div id="大廳">
+    <div class="客人槽" id="桌1"><div class="氣泡座" id="氣泡1"></div><div class="客人像 隱藏" id="客人1"></div><div class="櫃位托盤"><div class="托盤" id="店托盤1">托盤1</div></div></div>
+    <div class="客人槽" id="桌2"><div class="氣泡座" id="氣泡2"></div><div class="客人像 隱藏" id="客人2"></div><div class="櫃位托盤"><div class="托盤" id="店托盤2">托盤2</div></div></div>
+    <div class="客人槽" id="桌3"><div class="氣泡座" id="氣泡3"></div><div class="客人像 隱藏" id="客人3"></div><div class="櫃位托盤"><div class="托盤" id="店托盤3">托盤3</div></div></div>
+    <div class="客人槽" id="桌4"><div class="氣泡座" id="氣泡4"></div><div class="客人像 隱藏" id="客人4"></div><div class="櫃位托盤"><div class="托盤" id="店托盤4">托盤4</div></div></div>
+  </div>
+  <div id="吧台">
+    <div id="回饋"></div>
+    <div class="台區" id="飲料區">
+      <div id="飲料上區">
+        <img id="機台圖" src="img/場景/機台_飲料新.png" alt="">
+        <div id="杯座">
+          <div id="杯身"><div id="液面"></div><div id="杯口線"></div><img id="杯圖" src="img/場景/量杯.png" alt=""></div>
+          <div id="杯狀態">空杯</div>
+        </div>
+      </div>
+      <div id="飲料機">
+        <div id="飲料料架"></div>
+      </div>
+      <button type="button" class="小鈕" id="丟杯鈕">丟杯重倒</button>
+    </div>
+    <div class="台區" id="油炸區">
+      <div id="油鍋列">
+            <div class="油鍋井" id="油鍋_0"><div class="油鍋語"><span class="語主"></span><span class="語副"></span></div><div class="倒數章 倒數字"></div></div>
+        <div class="油鍋井" id="油鍋_1"><div class="油鍋語"><span class="語主"></span><span class="語副"></span></div><div class="倒數章 倒數字"></div></div>
+        <div class="油鍋井" id="油鍋_2"><div class="油鍋語"><span class="語主"></span><span class="語副"></span></div><div class="倒數章 倒數字"></div></div>
+      </div>
+      <div id="炸料架"></div>
+    </div>
+    <div class="台區" id="漢堡區">
+      <div id="漢堡主帶">
+        <div id="疊台">
+          <div id="疊區"></div>
+          <div id="案板"></div>
+        </div>
+        <div id="漢堡控制">
+          <button type="button" class="大鈕" id="出餐鈕">上托盤</button>
+          <button type="button" class="大鈕" id="丟棄鈕">丟棄重疊</button>
+        </div>
+      </div>
+      <div id="材料架"></div>
+    </div>
+  </div>
+
+<div id="封面">
+  <div class="店名">速食店</div>
+  <div class="副題">墨衡 · L0.6.7</div>
+  <button type="button" id="開始鈕">開始遊戲</button>
+  <div class="封面註">音效素材：casper.tw 免費音效庫｜背景樂：The Sun — Alex McCulloch（CC0・OpenGameArt）</div>
+</div>
+
+<div id="開場幕" class="收">
+  <div id="開場食譜"></div>
+  <div class="開場語">在兩分鐘內盡可能的完成訂單吧!!</div>
+  <button type="button" id="開場確定鈕">確定</button>
+</div>
+
+<div id="通關幕" class="收">
+  <div class="店名" id="結算標題">⏰ 時間到！</div>
+  <div class="副題" id="通關統計"></div>
+  <div id="結算鈕列">
+    <button type="button" class="結算鈕" id="續戰鈕">繼續玩</button>
+    <button type="button" class="結算鈕" id="重開鈕">重新再來</button>
+    <button type="button" class="結算鈕" id="回封面鈕">回到主畫面</button>
+  </div>
+</div>
+</div>
+</div>
+
+<div id="錯誤布幕">
+  <h2>⚠️ 資料檔有問題，遊戲暫停</h2>
+  <ul id="錯誤清單"></ul>
+  <p>打開 <b>資料.js</b>（記事本就行），照上面各條修正後存檔，再按 F5 重來。<br>
+   常見原因：少了逗號、引號沒成雙、id 重複、菜單食譜寫了不存在的食材。</p>
+</div>
+
+<div id="草稿章">L0.6.7・正式版</div>
+
+<script src="資料.js"></script>
+<script>
+/* 外審② A/B 對照門已拆除——升層維持預設（body.gpu） */
+document.body.classList.add("gpu");
+
+/* ===== 資料驗證（schema 檢查・錯誤說人話） ===== */
+function 驗證資料() {
+  const 錯 = [];
+  if (typeof 遊戲常數 !== "object" || !遊戲常數) {
+    錯.push("找不到 遊戲常數——資料.js 可能被改壞了");
+  } else {
+    if (typeof 遊戲常數.訂單間隔表 !== "object" || 遊戲常數.訂單間隔表 === null)
+      錯.push("遊戲常數.訂單間隔表 必須是分檔表（例：{ \"1\": 40, \"4\": 35, \"6\": 25 }）");
+    for (const k of ["耐心秒數","訂單上限","基礎價","每層加價","每單獲得","限時秒數"]) {
+      if (typeof 遊戲常數[k] !== "number" || 遊戲常數[k] < 0) 錯.push("遊戲常數." + k + " 必須是 0 以上的數字");
+    }
+  }
+  const ids = new Set();
+  if (!Array.isArray(食材清單) || 食材清單.length === 0) {
+    錯.push("食材清單 不能是空的");
+  } else {
+    食材清單.forEach((f, i) => {
+      const 誰 = "食材清單第 " + (i + 1) + " 筆";
+      if (!f.id) { 錯.push(誰 + "缺少 id"); return; }
+      if (ids.has(f.id)) 錯.push("食材 id「" + f.id + "」重複出現");
+      ids.add(f.id);
+      if (!f.名稱) 錯.push("食材「" + f.id + "」缺少 名稱");
+      if (typeof f.高 !== "number" || f.高 <= 0) 錯.push("食材「" + f.id + "」的高 必須是大於 0 的數字");
+      if (!f.顏色) 錯.push("食材「" + f.id + "」缺少 顏色");
+    });
+  }
+  if (!Array.isArray(菜單) || 菜單.length === 0) {
+    錯.push("菜單 不能是空的");
+  } else {
+    const 菜ids = new Set();
+    菜單.forEach((m, i) => {
+      const 誰 = "菜單第 " + (i + 1) + " 筆";
+      if (!m.id) { 錯.push(誰 + "缺少 id"); return; }
+      if (菜ids.has(m.id)) 錯.push("菜單 id「" + m.id + "」重複出現");
+      菜ids.add(m.id);
+      if (!m.名稱) 錯.push("菜「" + m.id + "」缺少 名稱");
+      if (!m.類別) 錯.push("菜「" + m.id + "」缺少 類別");
+      if (!Array.isArray(m.序列) || m.序列.length === 0)
+        錯.push("菜「" + m.id + "」的 序列 必須是 [ ]");
+      else m.序列.forEach(id => { if (!ids.has(id)) 錯.push("菜「" + m.id + "」的序列裡有「" + id + "」，不是食材清單裡的 id"); });
+      if (typeof m.價 !== "number" || m.價 < 0) 錯.push("菜「" + m.id + "」的 價 必須是 0 以上的數字");
+    });
+    ["漢堡類", "油炸類", "飲料類"].forEach(類 => {
+      if (!菜單.some(m => m.類別 === 類)) 錯.push("菜單缺少 " + 類 + " 的品項（套餐制三類都要有）");
+    });
+  }
+  return 錯;
+}
+
+const 錯誤 = 驗證資料();
+if (錯誤.length > 0) {
+  document.getElementById("錯誤布幕").style.display = "block";
+  document.getElementById("錯誤清單").innerHTML = 錯誤.map(e => "<li>" + e + "</li>").join("");
+  throw new Error("資料驗證未通過");
+}
+
+/* ===== 依資料建索引 ===== */
+const 食材表 = {};
+食材清單.forEach(f => { 食材表[f.id] = f; });
+const 菜單表 = {};
+菜單.forEach(m => { 菜單表[m.id] = m; });
+
+/* ===== 遊戲狀態 ===== */
+let money = 0, served = 0, lost = 0, 負評 = 0;
+let orders = [];        // { 編號, 序列, 耐心, 價值, 卡, 客, 型 }
+let 總進單數 = 0;
+let stack = [];
+let 下單倒數 = 2;
+let 剩時 = 0;            /* 120 秒限時制：剩餘秒數，重來()與開局時重置 */
+let 音源 = null;
+let 遊戲中 = false;
+let 暫停中 = false;
+let 靜音 = false;
+let 背景樂 = null;   /* BGM：The Sun – Alex McCulloch（CC0・OpenGameArt）循環播放，靜音鈕同步 */
+let 托盤狀態 = {};
+let 拖物 = null;
+/* 蟲修六取證：任何錯誤（含載入期）立刻釘在畫面左上——搬到腳本第一行，
+   因為接線前的錯誤本來陷阱接不到，會害開始鈕死掉又查無音訊 */
+window.addEventListener("error", ev => {
+  let 章 = document.getElementById("迴圈錯");
+  if (!章) {
+    章 = document.createElement("div");
+    章.id = "迴圈錯";
+    章.style.cssText = "position:fixed;left:8px;top:60px;z-index:99;background:#fff;color:#c00;font-size:12px;max-width:700px;white-space:pre-wrap;";
+    document.body.appendChild(章);
+  }
+  章.textContent += "Ⓒ " + ev.message + " ＠ " + (ev.filename || "").split("/").pop() + ":" + ev.lineno + "\n";
+});
+
+/* 蟲修十：拖影常駐化——開頁建一個藏起來，拖曳只換內容＋顯示/隱藏，
+   遊戲中不再建立/銷毀 DOM（跳幀頭號嫌疑：拖影的建立→高頻改→銷毀循環的釜底抽薪） */
+const 幽靈 = document.createElement("div");
+幽靈.className = "拖影";
+幽靈.style.display = "none";
+document.body.appendChild(幽靈);
+function 開幽靈(html) { 幽靈.innerHTML = html; 幽靈.style.display = "flex"; }
+function 收幽靈() { 幽靈.style.display = "none"; }
+/* 蟲修十四熱修：let 油鍋 宣告搬到預載段之前——蟲修十三把預載寫在宣告前，
+   腳本一啟動就 TDZ 暴斃（Cannot access '油鍋' before initialization），
+   後面全部接線（開始鈕・置中縮放）跟著全死＝老闆回報的「打不開＋畫面跑掉」 */
+let 油鍋 = [];
+function 建油鍋() {
+  油鍋 = Array.from({ length: 遊戲常數.油鍋數 || 3 }, () => ({ 食: null, 狀態: "空", 剩: 0 }));
+}
+建油鍋();
+/* 蟲修十三：每鍋預載 3食×3態 九張狀態圖（開頁建好載好解好）——
+   下鍋那一刻只剩 opacity 挑圖，連 src 都不再寫（移出不跳/下鍋還跳的差異就在 src） */
+油鍋.forEach((_, i) => {
+  const 格 = document.getElementById("油鍋_" + i);
+  if (!格) return;
+  食材清單.filter(f => f.台 === "油炸").forEach(f => {
+    ["炸中", "炸好", "炸黑"].forEach(態 => {
+      const o = document.createElement("img");
+      o.className = "油鍋物";
+      o.dataset.食 = f.id;
+      o.dataset.態 = 態;
+      o.src = 態 === "炸好" ? "img/" + f.id + ".png" : "img/場景/油鍋物_" + f.id + "_" + 態 + ".png";
+      o.alt = "";
+      o.decode().catch(() => {});
+      格.appendChild(o);
+    });
+  });
+});
+let 杯 = { 狀態: "空", 液: 0, 飲: null, 鈕: null };   /* 油鍋宣告已上移到預載段之前（蟲修十四熱修） */
+
+/* ===== 音效（無音檔・WebAudio 現場合成） ===== */
+function 叮(好) {
+  if (靜音) return;
+  try {
+    const s = 音源備妥(), t = s.currentTime;   /* ⑨：AudioContext 建構統一走音源備妥()（原三處重複） */
+    (好 ? [660, 990] : [220, 160]).forEach((頻, i) => {
+      const o = s.createOscillator(), g = s.createGain();
+      o.type = 好 ? "triangle" : "sawtooth";
+      o.frequency.value = 頻;
+      g.gain.setValueAtTime(.12, t + i * .1);
+      g.gain.exponentialRampToValueAtTime(.001, t + i * .1 + .18);
+      o.connect(g); g.connect(s.destination);
+      o.start(t + i * .1); o.stop(t + i * .1 + .2);
+    });
+  } catch (e) { /* 音效失敗不影響遊戲 */ }
+}
+function 叮咚() {
+  if (靜音) return;
+  try {
+    const s = 音源備妥(), t = s.currentTime;   /* ⑨ */
+    [784, 523].forEach((頻, i) => {
+      const o = s.createOscillator(), g = s.createGain();
+      o.type = "sine";
+      o.frequency.value = 頻;
+      g.gain.setValueAtTime(.15, t + i * .18);
+      g.gain.exponentialRampToValueAtTime(.001, t + i * .18 + .35);
+      o.connect(g); g.connect(s.destination);
+      o.start(t + i * .18); o.stop(t + i * .18 + .4);
+    });
+  } catch (e) { /* 音效失敗不影響遊戲 */ }
+}
+
+/* ===== 真音檔（casper.tw 免費音效庫）缺檔自動退回合成音 ===== */
+const 音效們 = {
+  進門: new Audio("音效/doorbell.mp3"),
+  成功: new Audio("音效/success.mp3"),
+  負評: new Audio("音效/負評_錯誤音.mp3"),   /* 2026-11-23 老闆挑選換裝：Pixabay「Error/Mistake|Incorrect Answer」Lesiakower（Pixabay 授權免標示）；舊 casper error.mp3 保留可隨時改回 */
+  流失: new Audio("音效/trombone.mp3")
+};
+Object.values(音效們).forEach(a => { a.preload = "auto"; a.volume = .8; });
+function 播音(名, 備援) {
+  if (靜音) return;
+  const a = 音效們[名];
+  if (a) {
+    try {
+      a.currentTime = 0;
+      const p = a.play();
+      if (p && p.catch) p.catch(備援);
+      return;
+    } catch (e) { /* 掉到備援 */ }
+  }
+  備援();
+}
+
+/* ===== 工單⑥：合成音效補充（疊料／倒飲料／炸好叮／收錢）——實檔待老闆點頭後再從 casper.tw 抓，先用合成音頂住 ===== */
+function 音源備妥() {
+  音源 = 音源 || new (window.AudioContext || window.webkitAudioContext)();
+  if (音源.state === "suspended") 音源.resume();
+  return 音源;
+}
+function 疊聲() {
+  if (靜音) return;
+  try {
+    const s = 音源備妥(), t = s.currentTime;
+    const o = s.createOscillator(), g = s.createGain();
+    o.type = "triangle";
+    o.frequency.setValueAtTime(420 + Math.min(stack.length, 6) * 40, t);   // 總越高音越高
+    o.frequency.exponentialRampToValueAtTime(180, t + .09);
+    g.gain.setValueAtTime(.18, t);
+    g.gain.exponentialRampToValueAtTime(.001, t + .1);
+    o.connect(g); g.connect(s.destination);
+    o.start(t); o.stop(t + .12);
+  } catch (e) { /* 音效失敗不影響遊戲 */ }
+}
+function 倒水聲() {
+  if (靜音) return;
+  try {
+    const s = 音源備妥(), t = s.currentTime, 秒 = .55;
+    const buf = s.createBuffer(1, Math.floor(s.sampleRate * 秒), s.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / d.length);
+    const 源 = s.createBufferSource(); 源.buffer = buf;
+    const 濾 = s.createBiquadFilter(); 濾.type = "bandpass"; 濾.frequency.value = 900; 濾.Q.value = 2;
+    const 聲 = s.createGain(); 聲.gain.value = .28;
+    源.connect(濾); 濾.connect(聲); 聲.connect(s.destination);
+    源.start(t);
+  } catch (e) { /* 音效失敗不影響遊戲 */ }
+}
+function 炸好聲() {
+  if (靜音) return;
+  try {
+    const s = 音源備妥(), t = s.currentTime;
+    [880, 1175].forEach((頻, i) => {
+      const o = s.createOscillator(), g = s.createGain();
+      o.type = "sine"; o.frequency.value = 頻;
+      g.gain.setValueAtTime(.16, t + i * .12);
+      g.gain.exponentialRampToValueAtTime(.001, t + i * .12 + .25);
+      o.connect(g); g.connect(s.destination);
+      o.start(t + i * .12); o.stop(t + i * .12 + .3);
+    });
+  } catch (e) { /* 音效失敗不影響遊戲 */ }
+}
+function 收錢聲() {
+  if (靜音) return;
+  try {
+    const s = 音源備妥(), t = s.currentTime;
+    [1319, 1760].forEach((頻, i) => {
+      const o = s.createOscillator(), g = s.createGain();
+      o.type = "triangle"; o.frequency.value = 頻;
+      g.gain.setValueAtTime(.2, t + i * .09);
+      g.gain.exponentialRampToValueAtTime(.001, t + i * .09 + .5);
+      o.connect(g); g.connect(s.destination);
+      o.start(t + i * .09); o.stop(t + i * .09 + .55);
+    });
+  } catch (e) { /* 音效失敗不影響遊戲 */ }
+}
+
+/* ===== 工單④：按鈕圖示組（emoji 退役・單一來源在這，改圖只改這裡） ===== */
+const 鈕示 = {
+  暫停: '<svg class="鈕示" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="2.5" width="3.4" height="11" rx="1"/><rect x="9.6" y="2.5" width="3.4" height="11" rx="1"/></svg>',
+  播放: '<svg class="鈕示" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M4.5 2.5 L13.5 8 L4.5 13.5 Z"/></svg>',
+  音效: '<svg class="鈕示" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M2 6 h2.8 l3.7 -3.2 v10.4 l-3.7 -3.2 h-2.8 Z"/><path d="M10.8 5.6 q2.2 2.4 0 4.8 M12.6 3.8 q3.4 4.2 0 8.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  靜音: '<svg class="鈕示" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M2 6 h2.8 l3.7 -3.2 v10.4 l-3.7 -3.2 h-2.8 Z"/><path d="M10.6 6 l4 4 M14.6 6 l-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  重來: '<svg class="鈕示" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M13.3 8 a5.3 5.3 0 1 1 -1.6 -3.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M13.6 1.6 v3 h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  丟棄: '<svg class="鈕示" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M3.4 4.6 h9.2 l-0.8 8.6 a1.4 1.4 0 0 1 -1.4 1.3 h-4.8 a1.4 1.4 0 0 1 -1.4 -1.3 Z"/><path d="M2.2 4.6 h11.6 M6.2 4.6 V3.4 a1 1 0 0 1 1 -1 h1.6 a1 1 0 0 1 1 1 V4.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6.4 7 v4.6 M9.6 7 v4.6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>',
+  托盤: '<svg class="鈕示" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M2.2 6.6 h11.6 l-0.9 6.6 a1.4 1.4 0 0 1 -1.4 1.2 h-7 a1.4 1.4 0 0 1 -1.4 -1.2 Z"/><path d="M5.6 6.6 q0 -3.8 2.4 -3.8 t2.4 3.8" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
+};
+
+/* ===== 工具 ===== */
+const $ = id => document.getElementById(id);
+function 訊息(html) {
+  const el = $("回饋");
+  if (el) el.innerHTML = html;
+}
+function 外觀(f) {
+  return f.有圖
+    ? "background-image:url('img/" + f.id + ".png');background-size:contain;background-position:center;background-repeat:no-repeat"
+    : "background-color:" + f.顏色;
+}
+function 浮錢(n) {
+  const s = document.createElement("span");
+  s.className = "浮錢"; s.textContent = "+" + n;
+  $("金錢").appendChild(s);
+  setTimeout(() => s.remove(), 1000);
+}
+
+/* ===== 客人系統（L0.6：客人即訂單・SVG 代役） ===== */
+const 客人池 = [
+  { 型: "大叔",   膚: "#f2d4ae", 髮: "#4a4038", 髮型: "短",     衣: "#7a9a6a", 鬍渣: true },
+  { 型: "帥哥",   膚: "#f8dcbe", 髮: "#7a5230", 髮型: "側分",   衣: "#c9a86a" },
+  { 型: "老爺爺", 膚: "#f3dcc6", 髮: "#e8e4dc", 髮型: "短",     衣: "#8a6a4a", 眼鏡: true, 鬍子: true },
+  { 型: "美女",   膚: "#f9dcc4", 髮: "#8a5a3a", 髮型: "長捲",   衣: "#e8b8c8", 耳環: true },
+  { 型: "OL",     膚: "#f8d8bc", 髮: "#4a3a30", 髮型: "長直",   衣: "#f0e8e0", 耳環: true },
+  { 型: "學生",   膚: "#fadcc2", 髮: "#2a2430", 髮型: "雙馬尾", 衣: "#f8f8f8", 領巾: "#c0392b" },
+  { 型: "老奶奶", 膚: "#f3d8c0", 髮: "#dfd8d0", 髮型: "包頭",   衣: "#c89098", 眼鏡: true }
+];
+/* 美術換裝錨點：img\客人\ 有立牌包（型_情.png）就用圖，缺檔退回 SVG 代役 */
+let 客人用圖 = false;
+(function() {
+  const im = new Image();
+  im.onload = () => {
+    客人用圖 = true;
+    orders.slice().forEach(o => 更新客人臉(o, o.耐心 / 遊戲常數.耐心秒數, true));
+  };
+  im.src = "img/客人/大叔_開心.png";
+})();
+/* ②(2026-11-23 開工)：客人 21 張情緒圖開頁預解碼——蟲修十二同款病灶的漏網面：
+   換臉靠 innerHTML 插新 img，首次該型+情緒組合才現場載入解碼；
+   限時制首波客人集中進場，首換臉落在最忙時段＝最後一個可能卡幀點 */
+客人池.forEach(s => ["開心", "無言", "生氣"].forEach(情 => {
+  const im = new Image();
+  im.src = "img/客人/" + s.型 + "_" + 情 + ".png";
+  im.decode().catch(() => {});
+}));
+function 客人圖(型名, 情) {
+  if (客人用圖) return '<img src="img/客人/' + 型名 + "_" + 情 + '.png" alt="">';
+  return 客人SVG(型名, 情);
+}
+/* 餐點完成品換裝錨點：img\餐點\ 有同名圖就用（托盤與氣泡共用） */
+let 餐點用圖 = false;
+(function() {
+  const im = new Image();
+  im.onload = () => { 餐點用圖 = true; 畫托盤(); };
+  im.src = "img/餐點/起司漢堡.png";
+})();
+const 漢堡成品圖 = {};
+菜單.filter(m => m.類別 === "漢堡類").forEach(m => { 漢堡成品圖[m.序列.join(",")] = m.id; });
+function 漢堡圖(菜id或序列) {
+  const id = typeof 菜id或序列 === "string" ? 菜id或序列 : 漢堡成品圖[菜id或序列.join(",")];
+  return 餐點用圖 && id
+    ? "background-image:url('img/餐點/" + id + ".png')"
+    : "background-image:url('img/icon/吉祥物_漢堡.png')";
+}
+function 客人SVG(型名, 情) {
+  const s = 客人池.find(x => x.型 === 型名) || 客人池[0];
+  let 後髮 = "";
+  if (s.髮型 === "長捲" || s.髮型 === "長直")
+    後髮 = '<path d="M32 74 Q24 156 42 164 Q54 150 50 100 Z" fill="' + s.髮 + '"/>' +
+           '<path d="M108 74 Q116 156 98 164 Q86 150 90 100 Z" fill="' + s.髮 + '"/>';
+  if (s.髮型 === "雙馬尾")
+    後髮 = '<circle cx="16" cy="92" r="15" fill="' + s.髮 + '"/><circle cx="124" cy="92" r="15" fill="' + s.髮 + '"/>';
+  if (s.髮型 === "包頭")
+    後髮 = '<circle cx="70" cy="28" r="13" fill="' + s.髮 + '"/>';
+  // 眼與嘴（依情緒）
+  let 眼 = "", 嘴 = "", 眉 = "", 加層 = "";
+  if (情 === "開心") {
+    眼 = '<path d="M48 66 q7 -9 14 0" stroke="#3a2a20" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+         '<path d="M78 66 q7 -9 14 0" stroke="#3a2a20" stroke-width="3" fill="none" stroke-linecap="round"/>';
+    嘴 = '<path d="M58 86 q12 12 24 0" stroke="#a4502e" stroke-width="3.5" fill="none" stroke-linecap="round"/>';
+    加層 = '<path d="M20 44 l4 8 l8 4 l-8 4 l-4 8 l-4 -8 l-8 -4 l8 -4 Z" fill="#ffd76a" opacity=".9"/>' +
+           '<circle cx="118" cy="52" r="4" fill="#ff9ab0" opacity=".8"/>';
+  } else if (情 === "無言") {
+    眼 = '<circle cx="55" cy="68" r="3.5" fill="#3a2a20"/><circle cx="85" cy="68" r="3.5" fill="#3a2a20"/>';
+    嘴 = '<path d="M62 90 h16" stroke="#a4502e" stroke-width="3.5" stroke-linecap="round"/>';
+    加層 = '<path d="M97 38 q7 11 0 16 q-7 -5 0 -16" fill="#7ec8f0"/>';
+  } else {
+    眉 = '<path d="M46 56 l16 7 M94 56 l-16 7" stroke="#5a3020" stroke-width="3.5" stroke-linecap="round"/>';
+    眼 = '<circle cx="55" cy="70" r="4" fill="#3a2a20"/><circle cx="85" cy="70" r="4" fill="#3a2a20"/>';
+    嘴 = '<path d="M58 94 q12 -9 24 0" stroke="#7a2a18" stroke-width="4" fill="none" stroke-linecap="round"/>';
+    加層 = '<path d="M100 26 l8 4 M112 22 l4 8 M92 24 l2 9" stroke="#d84a3a" stroke-width="3.5" stroke-linecap="round"/>' +
+           '<ellipse cx="70" cy="72" rx="37" ry="35" fill="#e04a3a" opacity=".16"/>';
+  }
+  const 臉飾 =
+    (s.眼鏡 ? '<circle cx="55" cy="68" r="10.5" fill="none" stroke="#555" stroke-width="2.5"/>' +
+              '<circle cx="85" cy="68" r="10.5" fill="none" stroke="#555" stroke-width="2.5"/>' +
+              '<path d="M65.5 68 h9" stroke="#555" stroke-width="2.5"/>' : "") +
+    (s.鬍子 ? '<path d="M58 88 q12 8 24 0" stroke="#c9c2b8" stroke-width="5" fill="none" stroke-linecap="round"/>' : "") +
+    (s.鬍渣 ? '<circle cx="50" cy="88" r="1.6" fill="#8a7460"/><circle cx="56" cy="93" r="1.6" fill="#8a7460"/><circle cx="90" cy="90" r="1.6" fill="#8a7460"/>' : "") +
+    (s.耳環 ? '<circle cx="32" cy="84" r="3" fill="#f4c430"/><circle cx="108" cy="84" r="3" fill="#f4c430"/>' : "") +
+    (s.領巾 ? '<path d="M70 122 l10 10 l-10 8 l-10 -8 Z" fill="' + s.領巾 + '"/>' : "");
+  return '<svg viewBox="0 0 140 190" xmlns="http://www.w3.org/2000/svg">' +
+    後髮 +
+    '<rect x="34" y="120" width="72" height="66" rx="20" fill="' + s.衣 + '"/>' +
+    '<circle cx="34" cy="140" r="10" fill="' + s.衣 + '"/><circle cx="106" cy="140" r="10" fill="' + s.衣 + '"/>' +
+    '<ellipse cx="33" cy="76" rx="7" ry="9" fill="' + s.膚 + '"/><ellipse cx="107" cy="76" rx="7" ry="9" fill="' + s.膚 + '"/>' +
+    '<ellipse cx="70" cy="72" rx="37" ry="35" fill="' + s.膚 + '"/>' +
+    '<path d="M33 66 Q33 30 70 30 Q107 30 107 66 Q100 46 70 46 Q48 46 41 60 Q37 65 33 66 Z" fill="' + s.髮 + '"/>' +
+    眉 + 眼 + 嘴 + 臉飾 + 加層 +
+    '</svg>';
+}
+function 客人情緒(比) { return 比 < .25 ? "生氣" : 比 < .5 ? "無言" : "開心"; }
+function 更新客人臉(o, 比, 強制) {
+  const 情 = 客人情緒(比);
+  if (o.客 && (強制 || o.客.dataset.情 !== 情)) {
+    o.客.dataset.情 = 情;
+    o.客.innerHTML = 客人圖(o.型, 情);
+  }
+}
+function 客人慶祝(o) {
+  if (!o.客) return;
+  o.客.innerHTML = 客人圖(o.型, "開心");
+  o.客.classList.remove("慶祝"); void o.客.offsetWidth;
+  o.客.classList.add("慶祝");
+}
+
+/* ===== 訂單（L0.6：訂單即氣泡，綁定客人站位） ===== */
+const 桌位 = ["桌1", "桌2", "桌3", "桌4"];
+const 托盤位 = 桌位.map((_, i) => "托盤" + (i + 1));
+托盤位.forEach(t => { 托盤狀態[t] = { 件: [] }; });
+function 桌名(t) { return "客人" + t.slice(-1); }
+let 飛走中 = {};   /* ⑥(2026-11-23 老闆令)：卡在飛走動畫的桌暫鎖到騰桌——修「生氣臉被新客開心臉當場覆蓋」穿幫 */
+function 空桌() {
+  return 桌位.find(t => !飛走中[t] && !orders.some(o => o.桌 === t)) || null;
+}
+function 騰桌(t) {
+  const 槽 = $(t);
+  if (!槽.querySelector(".訂單卡")) {
+    槽.classList.remove("有單");
+    const 客 = 槽.querySelector(".客人像");
+    if (客) 客.classList.add("隱藏");
+    const 氣 = 槽.querySelector(".氣泡座");
+    if (氣) 氣.innerHTML = "";
+  }
+}
+function 重繪待做() { /* L0.6：待做資訊改由氣泡＋食譜籤負責，舊黑板退役 */ }
+
+function 訂單間隔現在() {
+  const 表 = 遊戲常數.訂單間隔表 || { "1": 40 };
+  const 下一張 = 總進單數 + 1;
+  let 秒 = 表["1"];
+  for (const k in 表) { if (下一張 >= Number(k)) 秒 = 表[k]; }
+  return 秒;
+}
+
+function 生訂單() {
+  const 桌 = 空桌();
+  if (!桌) return;
+  總進單數++;
+  const 三類 = ["漢堡類", "油炸類", "飲料類"];
+  const 餐 = 三類.map(類 => {
+    const 池 = 菜單.filter(m => m.類別 === 類);
+    return 池[Math.floor(Math.random() * 池.length)].id;
+  });
+  const o = {
+    餐: 餐,
+    耐心: 遊戲常數.耐心秒數,
+    價值: 遊戲常數.每單獲得,
+    桌: 桌,
+    型: 客人池[Math.floor(Math.random() * 客人池.length)].型
+  };
+  const 件圖 = mid => {
+    const 菜 = 菜單表[mid];
+    return '<div class="氣泡件" style="' + (菜.類別 === "漢堡類"
+      ? 漢堡圖(mid)
+      : 外觀(食材表[菜.序列[0]])) + '"></div>';
+  };
+  const 譜 = 餐.map(mid => {
+    const 菜 = 菜單表[mid];
+    return "<div><b>" + 菜.名稱 + "</b>" + (菜.序列.length > 1
+      ? "：" + 菜.序列.map(x => 食材表[x].名稱).join(" → ") : "") + "</div>";
+  }).join("");
+  const 卡 = document.createElement("div");
+  卡.className = "訂單卡";
+  卡.innerHTML =
+    '<div class="氣泡件列">' + 餐.map(件圖).join("") + "</div>" +
+    '<div class="耐心框"><div class="耐心條"></div></div>' +
+    '<div class="食譜籤">' + 譜 + "</div>";
+  卡.addEventListener("click", () => 卡.classList.toggle("開譜"));
+  o.卡 = 卡;
+  orders.push(o);
+  const 槽 = $(桌);
+  const 客 = 槽.querySelector(".客人像");
+  客.classList.remove("隱藏");
+  o.客 = 客;
+  更新客人臉(o, 1, true);
+  槽.querySelector(".氣泡座").appendChild(卡);
+  槽.classList.add("有單");
+  播音("進門", 叮咚);
+}
+
+function 訂單走(o) {
+  o.卡.classList.remove("開譜");   /* 2026-11-23 老闆回報「卡在這一段時間」：展開的大卡先收合再飛，離場視覺減半 */
+  o.卡.classList.add("飛走");
+  orders = orders.filter(x => x !== o);
+  飛走中[o.桌] = true;   /* ⑥：騰桌前該桌不放新客（飛走 0.42 秒空窗鎖起來） */
+  setTimeout(() => { o.卡.remove(); 騰桌(o.桌); delete 飛走中[o.桌]; }, 420);
+}
+
+/* ===== 料理台 ===== */
+function 疊(id) {
+  stack.push(id);
+  疊聲();
+  重繪疊區();
+}
+function 重繪疊區() {
+  /* L0.6.3 疊疊樂式 v2：絕對定位精確堆疊——每層可見高度＝下層的 30%，
+     層高用圖片真實長寬比算，不再靠 margin 猜（修「第二層太高」） */
+  const 件 = stack.map(id => 食材表[id]);
+  const 全有圖 = 件.length > 0 && 件.every(f => f.有圖 && f.圖比);
+  if (!全有圖) {
+    $("疊區").innerHTML = stack.map((id, i) => {
+      const f = 食材表[id];
+      return '<div class="食材層" style="background-color:' + f.顏色 + ";height:" + f.高 +
+        "px;width:" + (f.寬 || 170) + 'px"></div>';
+    }).join("");
+    return;
+  }
+  const 寬 = 118, 疊疊率 = 0.7;   // 上層蓋住下層的 70%（140→118：疊高壓進主帶預算，不戳進大廳）
+  let 總高 = 0;
+  const 底距 = 件.map(f => {
+    const o = 總高;
+    總高 += 寬 * f.圖比 * (1 - 疊疊率);
+    return o;
+  });
+  總高 += 寬 * 件[件.length - 1].圖比 * 疊疊率;   // 補回最上層被扣掉的完整高度
+  let html = '<div style="position:relative;width:' + 寬 + 'px;height:' + Math.ceil(總高) + 'px">';
+  件.forEach((f, i) => {
+    html += '<img src="img/' + f.id + '.png" style="position:absolute;left:0;bottom:' +
+      Math.round(底距[i]) + 'px;width:' + 寬 + 'px">';
+  });
+  $("疊區").innerHTML = html + "</div>";
+}
+
+/* ===== 出餐與丟棄 ===== */
+function 出餐() {
+  if (stack.length === 0) {
+    $("出餐鈕").classList.remove("抖"); void $("出餐鈕").offsetWidth;
+    $("出餐鈕").classList.add("抖");
+    訊息('<span class="壞">盤子是空的——先疊料。</span>');
+    return;
+  }
+  const t = 托盤位.find(t => !(托盤狀態[t] || { 件: [] }).件.some(p => p.類別 === "漢堡類"));
+  if (!t) { 訊息('<span class="壞">四個托盤都有漢堡了——先送餐。</span>'); return; }
+  const ok = 放上托盤(t, { 序列: stack.slice(), 品質: "好", 類別: "漢堡類" });
+  if (ok) {
+    stack = [];
+    重繪疊區();
+    訊息("漢堡上" + t + "了——補齊套餐後點托盤送餐。");
+  }
+}
+function 丟棄() {
+  if (stack.length === 0) { 訊息("盤子本來就是空的。"); return; }
+  stack = [];
+  重繪疊區();
+  訊息("已清空料理台，重新疊。");
+}
+
+/* ===== 托盤 ===== */
+function 畫托盤() {
+  托盤位.forEach(t => {
+    const el = $("店" + t);   /* ⑨：四面鏡殘碼掃除——本版唯店托盤 */
+    if (!el) return;
+    const 盤 = 托盤狀態[t];
+    const 件 = 盤 ? 盤.件 : [];
+    el.classList.toggle("可送", 件.length > 0);
+    el.innerHTML = 件.length
+      ? '<div class="托盤列">' + 件.map((p, i) =>
+          '<div class="托件" data-i="' + i + '">' + 托件圖(p) +
+          (p.品質 === "半" ? '<div class="半章">半</div>' : "") +
+          "</div>").join("") + "</div>"
+      : t;
+  });
+}
+function 托件圖(p) {
+  if (p.類別 === "漢堡類")
+    return '<div class="托件圖" style="' + 漢堡圖(p.序列) + '"></div>';
+  return '<div class="托件圖" style="' + 外觀(食材表[p.序列[0]]) + '"></div>';
+}
+function 放上托盤(t, 件) {
+  const 盤 = 托盤狀態[t];
+  if (盤.件.length >= 3) { 訊息('<span class="壞">' + t + " 滿了（三類齊）。</span>"); return false; }
+  if (盤.件.some(p => p.類別 === 件.類別)) { 訊息('<span class="壞">' + t + " 已經有" + 件.類別 + "了。</span>"); return false; }
+  盤.件.push(件);
+  畫托盤();
+  return true;
+}
+function 送餐(t) {
+  if (!遊戲中 || 暫停中) return;
+  if (performance.now() - 剛拖完時刻 < 300) return;   /* ③配套：托盤件剛拖完的 click＝拖曳收尾，不是送餐 */
+  const 盤 = 托盤狀態[t];
+  if (!盤 || 盤.件.length === 0) { 訊息("托盤是空的——先把成品做上來。"); return; }
+  const 桌N = "桌" + t.slice(-1);
+  const o = orders.find(x => x.桌 === 桌N);
+  if (!o) { 訊息('<span class="壞">' + 桌名(桌N) + " 還沒點餐。</span>"); return; }
+  const 缺 = [], 錯 = [], 半 = [];
+  o.餐.forEach(mid => {
+    const 菜 = 菜單表[mid];
+    const 件 = 盤.件.find(p => p.類別 === 菜.類別);
+    if (!件) { 缺.push(菜.名稱); return; }
+    const 對 = 件.序列.length === 菜.序列.length && 件.序列.every((v, i) => v === 菜.序列[i]);
+    if (!對) { 錯.push(菜.名稱); return; }
+    if (件.品質 === "半") 半.push(菜.名稱);
+  });
+  if (缺.length === 0 && 錯.length === 0 && 半.length === 0) {
+    money += o.價值; served++;
+    $("金錢").textContent = "$" + money;
+    $("金錢").classList.add("跳"); setTimeout(() => $("金錢").classList.remove("跳"), 140);
+    浮錢(o.價值);
+    $("統計").textContent = 統計文字();
+    訊息('<span class="好">✦ 完美出餐！套餐 $' + o.價值 + " 送達 " + 桌名(桌N) + "。</span>");
+    客人慶祝(o);
+    收錢聲();   /* 工單⑥：完美出餐改收銀聲 */
+    訂單走(o);
+  } else {
+    負評++;
+    $("統計").textContent = 統計文字();
+    const 詳 = [];
+    if (缺.length) 詳.push("少了：" + 缺.join("、"));
+    if (錯.length) 詳.push("做錯：" + 錯.join("、"));
+    if (半.length) 詳.push("不足：" + 半.join("、") + "（半杯/半份）");
+    訊息('<span class="壞">⭐ 負評！套餐不完整不付錢——' + 詳.filter(Boolean).join("；") + "</span>");
+    if (o.客) { o.客.dataset.情 = "生氣"; o.客.innerHTML = 客人圖(o.型, "生氣"); }
+    播音("負評", () => 叮(false));
+    訂單走(o);
+  }
+  托盤狀態[t] = { 件: [] };
+  畫托盤();
+}
+
+/* ===== 拖曳 ===== */
+function 開拖(e) {
+  if (!遊戲中 || 暫停中 || stack.length === 0 || 拖物) return;
+  e.preventDefault();
+  /* 工單③：拖曳幽靈改 img/icon 材料圖示（色塊條退役） */
+  開幽靈(stack.slice().reverse().map((id, i) => {
+    const 墊 = i > 0 ? ";margin-top:-34px" : "";
+    return '<img src="img/icon/' + id + '.png" style="width:72px;display:block' + 墊 + '">';
+  }).join(""));
+  拖物 = { 影: 幽靈, 序列: stack.slice(), 類別: "漢堡類", 清: () => { stack = []; 重繪疊區(); } };
+  移拖(e);
+}
+function 移拖(e) {
+  if (!拖物) return;
+  if (拖物.起X != null && !拖物.動了 &&
+      Math.abs(e.clientX - 拖物.起X) + Math.abs(e.clientY - 拖物.起Y) > 10) {
+    拖物.動了 = true;   /* 超過 10px 才算拖（同生料手感） */
+    if (拖物.幽靈html) 開幽靈(拖物.幽靈html);   /* 托盤件懶現影：原地點一下不閃影，拖開才現 */
+  }
+  拖物.影.style.left = (e.clientX - 48) + "px";
+  拖物.影.style.top = (e.clientY - 26) + "px";
+}
+/* ③(2026-11-23 開工)：托盤件可拖去垃圾桶退貨——放錯的漢堡/飲料原本鎖死無退路
+   （炸物有桶、杯有丟杯鈕，唯托盤缺這條退路；兒童容錯補完）。
+   原地點一下＝照舊點托盤送餐（click 原路不攔）；拖超過 10px 才現影開拖 */
+let 剛拖完時刻 = -1e9;
+function 開拖托件(e, t) {
+  if (!遊戲中 || 暫停中 || 拖物) return;
+  const 件el = e.target.closest && e.target.closest(".托件");
+  if (!件el) return;   /* 點到盤子本體＝不攔，click 送餐照走 */
+  const p = (托盤狀態[t] || { 件: [] }).件[Number(件el.dataset.i)];
+  if (!p) return;
+  拖物 = { 影: 幽靈, 序列: p.序列, 品質: p.品質, 類別: p.類別, 從盤: t, 索引: Number(件el.dataset.i),
+    起X: e.clientX, 起Y: e.clientY,
+    幽靈html: '<div class="托件圖" style="width:72px;height:72px;' +
+      (p.類別 === "漢堡類" ? 漢堡圖(p.序列) : 外觀(食材表[p.序列[0]])) + '"></div>' };
+  移拖(e);
+}
+function 放拖(e) {
+  if (!拖物) return;
+  const 拖 = 拖物;
+  if (拖.從盤) {   /* ③：托盤件拖曳＝垃圾桶退貨專用道；沒進桶＝放回原盤無事 */
+    if (拖.動了) {
+      剛拖完時刻 = performance.now();   /* 拖完 300ms 內的 click＝拖曳收尾，不是送餐指令（送餐() 開頭驗時戳） */
+      if (命中垃圾桶(e)) {
+        const 盤 = 托盤狀態[拖.從盤];
+        if (盤 && 盤.件[拖.索引]) {   /* 邊角：客人剛流失清盤＝盤已空不動 */
+          盤.件.splice(拖.索引, 1);
+          畫托盤();
+          訊息("托盤上的成品倒掉了。");
+        }
+      } else {
+        訊息("成品放回托盤。");
+      }
+    }
+    收幽靈(); 拖物 = null; return;   /* 沒動＝原地點一下：讓接下來的 click 照走＝送餐 */
+  }
+  if (拖.生料) {   /* 蟲修九：生料拖曳——拖進哪口鍋就炸哪口鍋；原地點一下＝自動找空鍋（舊手感保留） */
+    const 井 = 命中油鍋(e);
+    if (井 >= 0) {
+      開炸入(拖.生料, 井);
+    } else if (!命中垃圾桶(e) && Math.abs(e.clientX - 拖.起X) + Math.abs(e.clientY - 拖.起Y) <= 10) {
+      開炸(拖.生料);   // 原地點一下＝自動找空鍋
+    }
+  } else if (命中垃圾桶(e) && 拖.類別 === "油炸類") {   /* 蟲修九：炸黑（或不想要的炸物）丟垃圾桶 */
+    if (拖.清) 拖.清();
+    訊息(拖.炸黑 ? "焦黑炸物進了垃圾桶，洗鍋重來。" : "炸物倒掉了，要重炸再下。");
+  } else {
+    let 落點 = null;
+    托盤位.forEach(t => {
+      const el = $("店" + t);   /* ⑨：托盤四面鏡（廚/炸/料）＝L0.5 場景切換遺產，本版唯店托盤——殘碼掃除 */
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)
+          落點 = t;
+      }
+      const 客 = $("桌" + t.slice(-1));
+      const 像 = 客 && 客.querySelector(".客人像");
+      if (像 && !像.classList.contains("隱藏")) {   /* 蟲修十：拖到客人身上放手也算送餐（小朋友容錯） */
+        const r = 像.getBoundingClientRect();
+        if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)
+          落點 = t;
+      }
+    });
+    if (落點) {
+      if (拖.炸黑) {
+        訊息('<span class="壞">炸黑的不能出餐——拖去垃圾桶。</span>');   // 焦黑不收盤，鍋內原封不動
+      } else {
+        const ok = 放上托盤(落點, { 序列: 拖.序列, 品質: 拖.品質 || "好", 類別: 拖.類別 });
+        if (ok) {
+          if (拖.清) 拖.清();
+          訊息("成品上" + 落點 + "了——補齊套餐後點托盤送餐。");
+        }
+      }
+    }
+  }
+  收幽靈();   /* 蟲修十：常駐幽靈只藏不拆 */
+  拖物 = null;
+}
+
+/* ===== 油炸檯 ===== */
+function 畫炸區() {
+  /* 蟲修九（油鍋區重做）：三口獨立井、狀態全用圖片替換、骨架在 HTML——
+     空＝井體圖｜炸中＝冒泡金黃｜炸好＝原本圖示（成品）｜炸黑＝焦黑圖（拖去垃圾桶） */
+  油鍋.forEach((s, i) => {
+    const 格 = $("油鍋_" + i);
+    if (!格) return;
+    const 語主 = 格.querySelector(".語主"), 語副 = 格.querySelector(".語副"), 數 = 格.querySelector(".倒數字");
+    const 狀籤 = s.狀態 + "|" + (s.食 || "");
+    if (格._狀籤 !== 狀籤) {
+      格._狀籤 = 狀籤;
+      /* 蟲修十三：九張預載圖挑一張開 opacity——src 永不重寫，渲染樹零變動 */
+      格.querySelectorAll(".油鍋物").forEach(o => {
+        o.style.opacity = (s.狀態 !== "空" && o.dataset.食 === s.食 && o.dataset.態 === s.狀態) ? "1" : "0";
+      });
+      if (s.狀態 === "空") {
+        語主.textContent = "空鍋";
+        語副.textContent = "拖生料進鍋";
+        數.style.opacity = "0";
+      } else if (s.狀態 === "炸黑") {
+        語主.textContent = "炸黑了";
+        語副.textContent = "拖去垃圾桶";
+        數.style.opacity = "0";
+      } else {
+        語主.textContent = "";
+        語副.textContent = "";
+        數.style.opacity = "1";
+      }
+    }
+    if (s.狀態 === "炸中" || s.狀態 === "炸好") 數.textContent = Math.ceil(s.剩) + (s.狀態 === "炸中" ? " 秒" : "s");
+  });
+  const 桶 = $("垃圾桶");
+  if (桶) 桶.classList.toggle("亮", 油鍋.some(s => s.狀態 === "炸黑"));   // 有炸黑時垃圾桶亮起
+  /* 蟲修十一的頂欄炸訊章已整組裁撤（蟲修十五結案・跳幀真兇・老闆拍板）——鍋內倒數即唯一炸訊 */
+}
+let 油炸噪音 = null;   // 蟲修十一：噪音緩衝只建一次，開炸只重播（不再每次開炸都配置 6 萬個樣本）
+function 油炸聲() {
+  if (靜音) return;
+  try {
+    const s = 音源備妥();   /* ⑨ */
+    if (!油炸噪音) {
+      const 秒 = 1.4;
+      油炸噪音 = s.createBuffer(1, Math.floor(s.sampleRate * 秒), s.sampleRate);
+      const d = 油炸噪音.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
+    }
+    const 源 = s.createBufferSource(); 源.buffer = 油炸噪音;
+    const 濾 = s.createBiquadFilter(); 濾.type = "highpass"; 濾.frequency.value = 2400;
+    const 聲 = s.createGain(); 聲.gain.value = .22;
+    源.connect(濾); 濾.connect(聲); 聲.connect(s.destination);
+    源.start();
+  } catch (e) { /* 音效失敗不影響遊戲 */ }
+}
+function 開炸入(id, 井) {
+  /* 蟲修九：生料指定鍋開炸（拖曳落點用） */
+  const s = 油鍋[井];
+  if (!s) return;
+  if (s.狀態 !== "空") { 訊息('<span class="壞">那口鍋在忙——挑別口空鍋。</span>'); return; }
+  s.食 = id;
+  s.狀態 = "炸中";
+  s.剩 = 遊戲常數.油炸秒數[id] || 30;
+  油炸聲();
+  畫炸區();
+}
+function 開炸(id) {
+  const 格 = 油鍋.find(s => s.狀態 === "空");
+  if (!格) { 訊息("鍋都在忙，等一鍋空出來再下。"); return; }
+  開炸入(id, 油鍋.indexOf(格));
+}
+function 開拖生料(e, id) {
+  /* 蟲修九：生料鈕變拖曳物件——按住拖進哪口鍋就炸哪口鍋 */
+  if (!遊戲中 || 暫停中 || 拖物) return;
+  e.preventDefault();
+  開幽靈('<img src="img/icon/' + id + '.png" style="width:72px;display:block">');
+  拖物 = { 影: 幽靈, 生料: id, 起X: e.clientX, 起Y: e.clientY };
+  移拖(e);
+}
+function 命中油鍋(e) {
+  for (let i = 0; i < 油鍋.length; i++) {
+    const r = $("油鍋_" + i).getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return i;
+  }
+  return -1;
+}
+function 命中垃圾桶(e) {
+  const 桶 = $("垃圾桶");
+  if (!桶) return false;
+  const r = 桶.getBoundingClientRect();
+  return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+}
+function 開拖炸物(e, i) {
+  if (!遊戲中 || 暫停中 || 拖物) return;
+  const s = 油鍋[i];
+  if (!s || (s.狀態 !== "炸好" && s.狀態 !== "炸黑")) return;   // 空鍋＝生料落點不抓；炸好/炸黑都拖得出來
+  e.preventDefault();
+  開幽靈(s.狀態 === "炸黑"
+    ? '<img src="img/場景/油鍋物_' + s.食 + '_炸黑.png" style="width:72px;display:block">'
+    : '<img src="img/icon/' + s.食 + '.png" style="width:72px;display:block">');
+  拖物 = { 影: 幽靈, 序列: [s.食], 類別: "油炸類", 炸黑: s.狀態 === "炸黑",
+    清: () => { s.狀態 = "空"; s.食 = null; 畫炸區(); } };
+  移拖(e);
+}
+
+/* ===== 飲料杯（按住注液） ===== */
+function 畫杯() {
+  // 量杯版換算：液面帶＝杯底6%起、100%液＝直壁頂（總高74%）——數字要與 #液面 的 bottom 同步
+  $("杯口線").style.bottom = (6 + 遊戲常數.好杯線 * 0.74) + "%";
+  const 液 = $("液面");
+  液.style.height = (杯.液 * 0.74) + "%";
+  // 液面梯形動態算（老闆實測回報：固定 clip-path 在低液高時拉成怪倒梯形）——
+  // 杯壁錐度直線內插：底 40~69% → 直壁頂 19~90%；液面到哪，頂寬就縮放到那
+  const 錐t = Math.max(0, Math.min(1, 杯.液 / 100));
+  const 內左 = 40 - 21 * 錐t, 內右 = 69 + 21 * 錐t;
+  液.style.clipPath = "polygon(" + 內左 + "% 0, " + 內右 + "% 0, 69% 100%, 40% 100%)";
+  液.style.background = 杯.飲 ? 食材表[杯.飲].顏色 : "#8e44ad";
+  const 態 = $("杯狀態");
+  態.textContent = 杯.狀態 === "空" ? "空杯"
+    : 杯.狀態 === "注液中" ? "注液中 " + Math.round(杯.液) + "%"
+    : 杯.狀態 === "半杯" ? "半杯"          /* 徽章定寬：說明走訊息回饋，不再讀壓機台圖 */
+    : 杯.狀態 === "好杯" ? "好杯"
+    : "";
+}
+function 開始倒(id, 鈕) {
+  if (!遊戲中 || 暫停中) return;
+  if (杯.狀態 !== "空") { 訊息("杯子還在用——先完成或丟掉這杯。"); return; }
+  杯.狀態 = "注液中";
+  杯.飲 = id;
+  杯.液 = 0;
+  杯.鈕 = 鈕;
+  鈕.classList.add("按住中");
+  倒水聲();   /* 工單⑥：開始注液加水聲 */
+  畫杯();
+}
+function 杯放手() {
+  if (杯.狀態 !== "注液中") return;
+  if (杯.鈕) 杯.鈕.classList.remove("按住中");
+  杯.鈕 = null;
+  if (杯.液 < 遊戲常數.好杯線) {
+    杯.狀態 = "半杯";
+    訊息("半杯——能送，但客人會唸。拖去托盤，或按丟杯重倒。");
+  } else {
+    杯.狀態 = "好杯";
+    訊息("好杯！拖去托盤送餐。");
+    播音("成功", () => 叮(true));
+  }
+  畫杯();
+}
+
+function 統計文字() {
+  return "已服務 " + served + " 張・負評 " + 負評 + " 則・流失 " + lost + " 張";
+}
+
+function 重來() {
+  orders.slice().forEach(o => { o.卡.remove(); });
+  桌位.forEach(t => {
+    const 槽 = $(t);
+    槽.classList.remove("有單");
+    const 客 = 槽.querySelector(".客人像");
+    if (客) { 客.classList.add("隱藏"); 客.dataset.情 = ""; }
+    const 氣 = 槽.querySelector(".氣泡座");
+    if (氣) 氣.innerHTML = "";
+  });
+  托盤狀態 = {};
+  托盤位.forEach(t => { 托盤狀態[t] = { 件: [] }; });
+  orders = []; 總進單數 = 0; stack = []; money = 0; served = 0; lost = 0; 負評 = 0; 下單倒數 = 2;
+  飛走中 = {};   /* ⑥配套：重開清桌鎖（殘留的舊 timeout 騰桌只清卡不害人） */
+  剩時 = 遊戲常數.限時秒數 || 120;   /* 限時制：任何一次重開都重置計時 */
+  畫限時();
+  $("金錢").textContent = "$0";
+  $("統計").textContent = 統計文字();
+  建油鍋();
+  杯 = { 狀態: "空", 液: 0, 飲: null, 鈕: null };
+  重繪疊區();
+  畫托盤();
+  畫炸區();
+  畫杯();
+  訊息("重新開張。");
+}
+
+/* ===== 主循環（每 0.1 秒一拍） ===== */
+function 畫限時() {
+  const 章 = $("限時章");
+  章.textContent = "⏱ " + Math.ceil(剩時) + " 秒";
+  章.classList.toggle("低時", 剩時 <= 10 && 剩時 > 0);
+}
+setInterval(() => {
+  if (!遊戲中 || 暫停中) return;
+  /* 120 秒限時制：倒數（暫停時開頭已 return＝時間凍結）；歸零＝結算 */
+  剩時 -= 0.1;
+  if (剩時 <= 0) { 剩時 = 0; 畫限時(); 時間到(); return; }
+  畫限時();
+  orders.slice().forEach(o => {
+    o.耐心 -= 0.1;
+    const 比 = Math.max(0, o.耐心) / 遊戲常數.耐心秒數;
+    const 條 = o.卡.querySelector(".耐心條");
+    條.style.width = (比 * 100) + "%";
+    條.className = "耐心條" + (比 < .25 ? " 危險" : 比 < .5 ? " 注意" : "");
+    更新客人臉(o, 比);
+    if (o.耐心 <= 0) {
+      lost++;
+      $("統計").textContent = 統計文字();
+      訊息('<span class="壞">「' + 桌名(o.桌) + '」等太久，冒煙走人了。</span>');
+      if (o.客) { o.客.dataset.情 = "生氣"; o.客.innerHTML = 客人圖(o.型, "生氣"); }
+      播音("流失", () => 叮(false));
+      /* 2026-11-23 老闆令：客人生氣離開＝桌上托盤清空（沒人收的餐不留盤） */
+      托盤狀態["托盤" + o.桌.slice(-1)] = { 件: [] };
+      畫托盤();
+      訂單走(o);
+    }
+  });
+  if (杯.狀態 === "注液中") {
+    杯.液 += 遊戲常數.注液速率 * 0.1;
+    if (杯.液 >= 100) {
+      杯.狀態 = "空"; 杯.液 = 0; 杯.飲 = null;
+      if (杯.鈕) 杯.鈕.classList.remove("按住中");
+      杯.鈕 = null;
+      訊息('<span class="壞">滿出來了！這杯廢了，重倒。</span>');
+      播音("負評", () => 叮(false));
+    }
+    畫杯();
+  }
+  let 有炸在跑 = false, 有炸變化 = false;
+  for (const s of 油鍋) {
+    const 前態 = s.狀態;
+    if (s.狀態 === "炸中") {
+      s.剩 -= 0.1;
+      if (s.剩 <= 0) { s.狀態 = "炸好"; s.剩 = 遊戲常數.炸黑秒數; 炸好聲(); 訊息("✦ 炸好了——拖去托盤。"); }   /* 工單⑥：炸好改專屬叮聲；鍋內提示移到回饋欄 */
+    } else if (s.狀態 === "炸好") {
+      s.剩 -= 0.1;
+      if (s.剩 <= 0) { s.狀態 = "炸黑"; 播音("負評", () => 叮(false)); }
+    }
+    if (s.狀態 === "炸中" || s.狀態 === "炸好") 有炸在跑 = true;
+    if (s.狀態 !== 前態) 有炸變化 = true;   /* 蟲修十六：炸好→炸黑那一拍「有炸在跑」歸零，重畫被閘門吃掉＝畫面凍在 1s；狀態有變強制重畫 */
+  }
+  if (有炸在跑 || 有炸變化) 畫炸區();
+  if (orders.length < 遊戲常數.訂單上限 && 空桌()) {
+    下單倒數 -= 0.1;
+    if (下單倒數 <= 0) {
+      生訂單();
+      下單倒數 = 訂單間隔現在();
+    }
+  }
+  $("訂單速報").textContent = "📩 待處理訂單：" + orders.length + " 張";
+}, 100);
+
+/* ===== 接線與開機 ===== */
+/* 工單④：開機先替全部按鈕裝上向量圖示 */
+$("暫停鈕").innerHTML = 鈕示.暫停 + " 暫停";
+$("靜音鈕").innerHTML = 鈕示.音效 + " 音效";
+$("重來鈕").innerHTML = 鈕示.重來 + " 重來";
+$("丟杯鈕").innerHTML = 鈕示.丟棄 + " 丟杯重倒";
+$("出餐鈕").innerHTML = 鈕示.托盤 + " 上托盤";
+$("丟棄鈕").innerHTML = 鈕示.丟棄 + " 丟棄重疊";
+$("開始鈕").innerHTML = 鈕示.播放 + " 開始遊戲";
+/* 結算幕三鈕（工單④同規格：向量圖示＋文字） */
+$("續戰鈕").innerHTML = 鈕示.播放 + " 繼續玩";
+$("重開鈕").innerHTML = 鈕示.重來 + " 重新再來";
+$("回封面鈕").innerHTML = "🏠 回到主畫面";
+$("開場確定鈕").innerHTML = 鈕示.播放 + " 確定";
+$("出餐鈕").addEventListener("click", 出餐);
+$("丟棄鈕").addEventListener("click", 丟棄);
+$("重來鈕").addEventListener("click", 重來);
+食材清單.filter(f => !f.台).forEach(f => {
+  const 鈕 = document.createElement("button");
+  鈕.type = "button";   /* 外審④：動態按鈕也補 type，防預設提交行為 */
+  鈕.className = "食材鈕";
+  鈕.innerHTML = '<div class="鈕圖" id="鈕圖_' + f.id + '"></div><span>' + f.名稱 + '</span>';
+  鈕.addEventListener("click", () => 疊(f.id));
+  $("材料架").appendChild(鈕);
+});
+
+/* ===== 封面開始鈕 ===== */
+function 開始遊戲(跳開場) {   /* 120 秒限時制：開始鈕先跳出規則窗，按確定才開局；demo 直達門傳 true */
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();   /* 蟲修八（外審機制①）：按鈕被藏之前先解除焦點，阻斷焦點視口補償 */
+  重來();
+  開背景樂();   /* 老闆令：從開遊戲就開著——按下開始鈕（使用者手勢）即起播循環 */
+  if (跳開場 === true) { 開局(); return; }
+  $("開場幕").classList.remove("收");   /* 蓋在封面上：按確定才開張 */
+}
+function 開局() {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  遊戲中 = true;
+  訊息("開張了——時限 " + (遊戲常數.限時秒數 || 120) + " 秒，看氣泡備餐，套餐齊了點托盤送餐。");
+  /* 蟲修五補強（老闆重拍 GIF 實證淡出仍閃）：淡出若與場景首繪同幀，
+     半透明封面會透出畫到一半的場景＝那道閃。改：先在蓋死的封面底下
+     完整畫兩幀（雙 rAF），再開始淡出——揭開時底下早是完成的畫面 */
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    $("封面").classList.add("收");
+    $("開場幕").classList.add("收");   /* 開場規則窗與封面一起收 */
+  }));
+}
+$("開始鈕").addEventListener("click", () => 開始遊戲());   /* 包箭頭：防事件物件誤當「跳開場」 */
+$("開場確定鈕").addEventListener("click", () => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  $("開場幕").classList.add("收");
+  開局();
+});
+
+/* 開場幕食譜看板：漢堡成品圖＋疊序箭頭——看圖學疊法＝免新手教學（資料吃菜單序列，改菜單自動跟） */
+$("開場食譜").innerHTML =
+  '<div class="食譜題">漢堡疊法（由下往上）</div>' +
+  菜單.filter(m => m.類別 === "漢堡類").map(m =>
+    '<div class="食譜列">' +
+    '<img class="食譜成品" src="img/餐點/' + m.id + '.png">' +
+    '<span class="食譜名">' + m.名稱 + '</span>' +
+    m.序列.map(id => '<img class="食譜件" src="img/icon/' + id + '.png">').join('<span class="食譜箭">➜</span>') +
+    '</div>'
+  ).join("");
+
+/* ===== 時間到＝結算（120 秒限時制取代舊通關目標） ===== */
+function 時間到() {
+  遊戲中 = false;
+  const 最佳 = Number(localStorage.getItem("moheng_速食店_最高分") || 0);
+  const 新紀錄 = money > 最佳 && money > 0;
+  if (新紀錄) localStorage.setItem("moheng_速食店_最高分", String(money));
+  $("結算標題").textContent = 新紀錄 ? "🏆 新紀錄！" : "⏰ 時間到！";
+  $("通關統計").textContent = "本局營業額 $" + money + "・" + 統計文字() + "・歷史最佳 $" + Math.max(最佳, money);
+  $("通關幕").classList.remove("收");
+  訊息("⏰ 時間到——打烊結算！");
+  播音("成功", () => 叮(true));
+}
+$("續戰鈕").addEventListener("click", () => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  剩時 = 遊戲常數.限時秒數 || 120;   /* 繼續玩＝延長賽：分數與現場全保留，再加一輪計時 */
+  畫限時();
+  遊戲中 = true;
+  $("通關幕").classList.add("收");
+  訊息("延長賽——再 " + (遊戲常數.限時秒數 || 120) + " 秒，繼續衝分！");
+});
+$("重開鈕").addEventListener("click", () => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  重來();
+  遊戲中 = true;
+  $("通關幕").classList.add("收");
+  訊息("新的一天，開張！");
+});
+$("回封面鈕").addEventListener("click", () => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  重來();
+  遊戲中 = false;
+  $("通關幕").classList.add("收");
+  $("封面").classList.remove("收");   /* 回主畫面：把封面掀回來 */
+});
+
+/* 直達測試門：網址加 ?demo=1 → 跳過封面直接開場＋立即生兩張單（驗收／除錯用） */
+const 直達 = new URLSearchParams(location.search).get("demo");
+if (直達) {
+  開始遊戲(true);   /* demo 直達門：跳過開場規則窗 */
+  生訂單(); 生訂單();
+  疊("底皮"); 疊("生菜"); 疊("起司"); 疊("上皮");   /* demo：預疊一份起司漢堡供驗收 */
+  if (直達 === "2") 開炸("薯條");   /* demo2：加開一鍋薯條——驗油鍋定骨架 */
+  if (直達 === "4") {   /* 蟲修九驗收：三鍋三態同屏（炸中冒泡／炸好成品／炸黑焦圖＋垃圾桶亮） */
+    油鍋[0].食 = "薯條"; 油鍋[0].狀態 = "炸中"; 油鍋[0].剩 = 7;
+    油鍋[1].食 = "雞腿"; 油鍋[1].狀態 = "炸好"; 油鍋[1].剩 = 14;
+    油鍋[2].食 = "雞翅"; 油鍋[2].狀態 = "炸黑"; 油鍋[2].剩 = 0;
+    畫炸區();
+  }
+  if (直達 === "3") {   /* demo3：驗托盤2/3/4 上件（老闆回報飲料上不了餐盤2） */
+    生訂單(); 生訂單(); 生訂單(); 生訂單();
+    放上托盤("托盤2", { 序列: ["可樂"], 品質: "好", 類別: "飲料類" });
+    放上托盤("托盤3", { 序列: ["薯條"], 品質: "好", 類別: "油炸類" });
+    放上托盤("托盤4", { 序列: ["底皮", "醬料", "肉排", "上皮"], 品質: "好", 類別: "漢堡類" });
+  }
+}
+
+/* ===== 暫停與靜音 ===== */
+function 切暫停() {
+  if (!遊戲中) return;
+  暫停中 = !暫停中;
+  $("暫停鈕").innerHTML = 暫停中 ? 鈕示.播放 + " 繼續" : 鈕示.暫停 + " 暫停";   /* 工單④ */
+  訊息(暫停中 ? "店休中——訂單耐心也凍結。" : "繼續營業！");
+}
+function 切靜音() {
+  靜音 = !靜音;
+  $("靜音鈕").innerHTML = 靜音 ? 鈕示.靜音 + " 靜音" : 鈕示.音效 + " 音效";   /* 工單④ */
+  if (背景樂) 背景樂.muted = 靜音;   /* BGM 併入同一條靜音路 */
+}
+/* BGM：開頁即建、循環播放；瀏覽器自動播放防擋下時靜默失敗不炸碼 */
+function 開背景樂() {
+  try {
+    if (!背景樂) {
+      背景樂 = new Audio("音效/背景樂_太陽.mp3");
+      背景樂.loop = true;
+      背景樂.volume = 0.4;   /* BGM 壓低一階讓位給音效 */
+    }
+    背景樂.muted = 靜音;
+    背景樂.play().catch(() => {});
+  } catch (e) { /* 音樂失敗不影響遊戲 */ }
+}
+$("暫停鈕").addEventListener("click", 切暫停);
+$("靜音鈕").addEventListener("click", 切靜音);
+
+/* ===== 托盤與拖曳接線 ===== */
+托盤位.forEach(t => {
+  const el = $("店" + t);
+  if (el) {
+    el.addEventListener("click", () => 送餐(t));
+    el.addEventListener("pointerdown", e => 開拖托件(e, t));   /* ③：托盤件拖去垃圾桶退貨 */
+  }
+  const 槽 = $("桌" + t.slice(-1));   // 桌位 id 是「桌N」不是「托盤N」——冒煙抓過的 TypeError
+  const 客 = 槽 && 槽.querySelector(".客人像");
+  if (客) {
+    客.addEventListener("click", () => 送餐(t));   /* 蟲修十：點人也算送餐（小朋友容錯大熱區） */
+    客.addEventListener("dragstart", e => e.preventDefault());   // 防小孩把立牌拖拽出瀏覽器原生鬼影
+  }
+});
+$("疊區").addEventListener("pointerdown", 開拖);
+document.addEventListener("pointermove", 移拖);
+document.addEventListener("pointerup", 放拖);
+/* ①(2026-11-23 開工)：pointercancel 也要收場——觸控被來電/系統手勢打斷時 pointerup 不會來，
+   幽靈會卡死畫面＋拖物掛死（之後所有拖曳全被「拖物非空」擋掉）。杯放手早有接，拖曳系統補上 */
+document.addEventListener("pointercancel", () => { 收幽靈(); 拖物 = null; });
+
+/* ===== 飲料檯接線 ===== */
+食材清單.filter(f => f.台 === "飲料").forEach(f => {
+  const 鈕 = document.createElement("button");
+  鈕.type = "button";   /* 外審④ */
+  鈕.className = "食材鈕";
+  鈕.innerHTML = '<div class="鈕圖" id="飲鈕圖_' + f.id + '"></div><span>' + f.名稱 + "</span>";
+  鈕.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    開始倒(f.id, 鈕);
+  });
+  $("飲料料架").appendChild(鈕);
+  const ic = new Image();
+  ic.onload = () => { $("飲鈕圖_" + f.id).style.backgroundImage = "url('img/icon/" + f.id + ".png')"; };
+  ic.src = "img/icon/" + f.id + ".png";
+});
+$("杯座").addEventListener("pointerdown", e => {
+  if (!遊戲中 || 暫停中 || 拖物) return;
+  if (杯.狀態 !== "半杯" && 杯.狀態 !== "好杯") return;
+  e.preventDefault();
+  const 拖字 = 杯.狀態 === "半杯" ? "(半杯)" : "";
+  /* 工單③：飲料拖影也換圖示，半杯狀態用小標章保住 */
+  開幽靈('<div style="position:relative"><img src="img/icon/' + 杯.飲 + '.png" style="width:72px;display:block">' +
+    (拖字 ? '<div style="position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:11px;color:#fff;background:rgba(40,25,10,.65);border-radius:4px">' + 拖字 + "</div>" : "") + "</div>");
+  拖物 = { 影: 幽靈, 序列: [杯.飲], 品質: 杯.狀態 === "半杯" ? "半" : "好", 類別: "飲料類",
+    清: () => { 杯.狀態 = "空"; 杯.液 = 0; 杯.飲 = null; 畫杯(); } };
+  移拖(e);
+});
+$("丟杯鈕").addEventListener("click", () => {
+  if (杯.狀態 !== "半杯" && 杯.狀態 !== "好杯") { 訊息("杯裡沒有成品可丟。"); return; }
+  杯 = { 狀態: "空", 液: 0, 飲: null, 鈕: null };
+  畫杯();
+  訊息("倒了重來。");
+});
+document.addEventListener("pointerup", 杯放手);
+document.addEventListener("pointercancel", 杯放手);
+畫杯();
+
+/* ===== 油炸檯接線 ===== */
+食材清單.filter(f => f.台 === "油炸").forEach(f => {
+  const 鈕 = document.createElement("button");
+  鈕.type = "button";   /* 外審④ */
+  鈕.className = "食材鈕";
+  鈕.innerHTML = '<div class="鈕圖" id="炸鈕圖_' + f.id + '"></div><span>' + f.名稱 + "</span>";
+  /* 蟲修九：生料鈕變拖曳物件——按住拖進油鍋；原地點一下＝自動找空鍋（開拖生料已 preventDefault） */
+  鈕.addEventListener("pointerdown", e => { 開拖生料(e, f.id); });
+  $("炸料架").appendChild(鈕);
+  const ic = new Image();
+  ic.onload = () => { $("炸鈕圖_" + f.id).style.backgroundImage = "url('img/icon/" + f.id + ".png')"; };
+  ic.src = "img/icon/" + f.id + ".png";
+});
+/* 蟲修九：垃圾桶上架（炸黑的拖來丟；有炸黑時會亮起） */
+const 垃圾桶 = document.createElement("div");
+垃圾桶.id = "垃圾桶";
+垃圾桶.title = "炸黑的拖來丟";
+垃圾桶.innerHTML = 鈕示.丟棄;
+$("炸料架").appendChild(垃圾桶);
+油鍋.forEach((_, i) => {
+  $("油鍋_" + i).addEventListener("pointerdown", e => {
+    e.preventDefault();
+    開拖炸物(e, i);   /* 蟲修九：炸好/炸黑都拖得出來；空鍋＝生料落點不抓（清炸黑改拖垃圾桶，點擊不再消失） */
+  });
+});
+畫炸區();
+
+/* 蟲修十二：油鍋狀態圖全部預解碼——進出鍋的 src 換圖不再現場解碼（外審後自查：六張狀態圖先前漏了預熱，
+   進鍋/出鍋每一次換 src 都是一次現場解碼卡幀＝老闆「用點擊也會跳」的共用路徑真嫌疑） */
+["油鍋井", "油鍋物_薯條_炸中", "油鍋物_雞翅_炸中", "油鍋物_雞腿_炸中", "油鍋物_薯條_炸黑", "油鍋物_雞翅_炸黑", "油鍋物_雞腿_炸黑"].forEach(n => {
+  const im = new Image();
+  im.src = "img/場景/" + n + ".png";
+  im.decode().catch(() => {});
+});
+
+/* 美術 PNG 偵測：img\裡有同名檔就自動換裝 */
+食材清單.forEach(f => {
+  const im = new Image();
+  im.onload = () => {
+    f.有圖 = true;
+    f.圖比 = im.height / im.width;   // 長寬比：疊疊樂精確堆疊用
+    重繪疊區(); 畫托盤(); 畫炸區();
+    // 定骨架版補漆：狀籤沒變的鍋不會重刷，這裡手動換上真圖
+    油鍋.forEach((s, i) => {
+      if (!s.食 || s.食 !== f.id) return;
+      const 格 = $("油鍋_" + i);
+      const 圖 = 格 && 格.querySelector(".炸物圖");
+      if (圖) 圖.style.cssText = 外觀(f);
+    });
+  };
+  im.src = "img/" + f.id + ".png";
+  im.decode().catch(() => {});   /* 外審①變體：開炸第一次顯示才解碼的瞬間卡——開頁就預解碼（要在 src 之後呼叫） */
+});
+食材清單.forEach(f => {
+  const im = new Image();
+  im.onload = () => {
+    const b = $("鈕圖_" + f.id);
+    if (b) b.style.backgroundImage = "url('img/icon/" + f.id + ".png')";
+  };
+  im.onerror = () => {
+    if (f.有圖) {
+      const b = $("鈕圖_" + f.id);
+      if (b) b.style.backgroundImage = "url('img/" + f.id + ".png')";
+    }
+  };
+  im.src = "img/icon/" + f.id + ".png";
+});
+
+重繪疊區();
+畫托盤();
+
+/* ===== 固定舞台貼合視窗（等比縮放・置中） ===== */
+function 貼合舞台() {
+  /* 蟲修八：位移取整數——letterbox 偏移永遠是整數 px，合成器沒有半像素重算的餘地 */
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  const x = Math.round((window.innerWidth - 1280 * s) / 2);
+  const y = Math.round((window.innerHeight - 720 * s) / 2);
+  $("舞台").style.transform = "translate(" + x + "px," + y + "px) scale(" + s + ")";
+}
+window.addEventListener("resize", 貼合舞台);
+貼合舞台();
+</script>
+</body>
+</html>
