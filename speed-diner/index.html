@@ -38,8 +38,8 @@
     background:#3e2c1b url('img/場景/頂欄.png') center/cover; color:#fff; flex:0 0 52px; }
   #金錢 { font-size:30px; font-weight:bold; color:#ffd76a; position:relative; transition:transform .12s; }
   #金錢.跳 { transform:scale(1.3); }
-  #統計 { font-size:14px; color:#d9c9a8; }
-  #訂單速報 { font-size:15px; color:#ffd76a; font-weight:bold;
+  #統計 { font-size:16px; color:#d9c9a8; }
+  #訂單速報 { font-size:17px; color:#ffd76a; font-weight:bold;
     background:rgba(40,25,10,.72); border-radius:8px; padding:4px 12px;
     border:2px solid rgba(255,215,106,.4); }
   /* 頂欄炸訊章已裁撤（蟲修五～十五結案・老闆拍板）：下鍋跳幀真兇，資訊鍋內倒數全有——判決書詳冊03 五・五十四 */
@@ -64,7 +64,7 @@
     min-height:100px; align-items:flex-end; }  /* 卡沉底：尾巴指向客人頭頂（外審①） */
   /* 訂單卡＝點餐氣泡（客人即訂單） */
   .訂單卡 { background:#fff; border-radius:18px; padding:10px 12px 8px; width:88%;
-    max-width:210px; box-shadow:0 4px 10px rgba(0,0,0,.22);
+    max-width:232px;   /* Codex 回饋：食譜簽太窄，起司堡斷字 */ box-shadow:0 4px 10px rgba(0,0,0,.22);
     border:2.5px solid #e8d8b8; cursor:pointer; position:relative; animation:氣泡彈 .35s; }
   .訂單卡::after { content:""; position:absolute; left:50%; bottom:-12px; margin-left:-9px;
     border:9px solid transparent; border-top-color:#fff; filter:drop-shadow(0 2px 1px rgba(0,0,0,.12)); }
@@ -78,7 +78,7 @@
   .耐心條.注意 { background:#f0ad4e; } .耐心條.危險 { background:#d9534f; }
   /* 食譜籤：點氣泡才展開的疊法提示（取代舊左欄黑板） */
   .食譜籤 { display:none; margin-top:8px; border-top:2px dashed #e3d5b8; padding-top:6px;
-    font-size:13px; color:#6b5638; line-height:1.7; }
+    font-size:14px; color:#6b5638; line-height:1.7; }
   .食譜籤 b { color:#2e6b46; }
   .訂單卡.開譜 .食譜籤 { display:block; }
   .訂單卡.抖 { animation:抖 .4s; }
@@ -241,9 +241,10 @@
     line-height:16px; height:16px; text-shadow:0 1px 1px rgba(0,0,0,.4); }
   .托件 { display:flex; flex-direction:column; gap:1px; align-items:center; position:relative;
     padding:4px; cursor:grab; touch-action:none; }   /* ③(2026-11-23)：托盤件可拖去垃圾桶退貨——pad 擴大抓取熱區 */
-  .托件圖 { width:30px; height:30px; background-size:contain; background-position:center;
+  .托件圖 { width:40px; height:40px; background-size:contain; background-position:center;
     background-repeat:no-repeat; filter:drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
-  .托盤列 { display:flex; gap:3px; align-items:center; justify-content:center; }
+  .托盤列 { display:flex; gap:5px; align-items:center; justify-content:center; }
+  .盤號 { font-size:10px; color:#8a6a3a; text-align:center; line-height:13px; }
 
   /* ===== 封面／通關幕／錯誤布幕 ===== */
   #封面 { position:absolute; inset:0; z-index:50; display:flex; flex-direction:column;
@@ -257,8 +258,8 @@
   #通關幕.收 { opacity:0; visibility:hidden; pointer-events:none; }
   /* ===== 開場幕（限時制說明） ===== */
   #開場幕 { position:absolute; inset:0; z-index:55; display:flex; flex-direction:column;
-    align-items:center; justify-content:center; gap:26px; background:rgba(20,12,4,.6);
-    transition:opacity .28s ease; }
+    align-items:center; justify-content:center; gap:26px; background:rgba(20,12,4,.92);
+    transition:opacity .28s ease; }   /* Codex 回饋：0.6 太透，封面標題半露重疊 */
   #開場幕.收 { opacity:0; visibility:hidden; pointer-events:none; }
   .開場語 { font-size:34px; font-weight:bold; color:#ffd76a; letter-spacing:3px;
     text-shadow:0 3px 0 #8a5a1e, 0 6px 14px rgba(0,0,0,.6); }
@@ -286,7 +287,7 @@
   #重開鈕 { background:#c07a2e; box-shadow:0 6px 0 #8a5420, 0 10px 18px rgba(0,0,0,.4); }
   #回封面鈕 { background:#6b5236; box-shadow:0 6px 0 #4a3826, 0 10px 18px rgba(0,0,0,.4); }
   #結算鈕列 { display:flex; gap:18px; }
-  #限時章 { font-size:15px; font-weight:bold; color:#fff;
+  #限時章 { font-size:17px; font-weight:bold; color:#fff;
     background:rgba(40,25,10,.72); border-radius:8px; padding:4px 12px;
     border:2px solid rgba(255,215,106,.4); }
   #限時章.低時 { color:#ff9a8a; border-color:rgba(255,120,90,.7); }
@@ -871,6 +872,7 @@ function 訂單走(o) {
 
 /* ===== 料理台 ===== */
 function 疊(id) {
+  if (!遊戲中 || 暫停中) return;   /* Codex 回饋：暫停時疊堡備料＝不一致行為，統一擋 */
   stack.push(id);
   疊聲();
   重繪疊區();
@@ -940,7 +942,7 @@ function 畫托盤() {
       ? '<div class="托盤列">' + 件.map((p, i) =>
           '<div class="托件" data-i="' + i + '">' + 托件圖(p) +
           (p.品質 === "半" ? '<div class="半章">半</div>' : "") +
-          "</div>").join("") + "</div>"
+          "</div>").join("") + '</div><div class="盤號">' + t + "</div>"   /* Codex 回饋：有件也要看得到編號 */
       : t;
   });
 }
@@ -984,6 +986,10 @@ function 送餐(t) {
     客人慶祝(o);
     收錢聲();   /* 工單⑥：完美出餐改收銀聲 */
     訂單走(o);
+  } else if (缺.length && 錯.length === 0 && 半.length === 0) {
+    /* Codex 回饋：誤觸防護——只缺件沒送錯＝不送不清不負評，免忙亂中誤點賠整盤 */
+    訊息("還缺：" + 缺.join("、") + "——套餐齊了再送。");
+    return;
   } else {
     負評++;
     $("統計").textContent = 統計文字();
@@ -1224,10 +1230,12 @@ function 畫杯() {
 }
 function 開始倒(id, 鈕) {
   if (!遊戲中 || 暫停中) return;
-  if (杯.狀態 !== "空") { 訊息("杯子還在用——先完成或丟掉這杯。"); return; }
+  if (杯.狀態 !== "空" && 杯.狀態 !== "半杯") { 訊息("杯子還在用——先完成或丟掉這杯。"); return; }
+  /* Codex 回饋：半杯可續倒補線——同款飲料保留液面續倒，換飲料或倒過頭照樣廢杯 */
+  const 續倒 = (杯.狀態 === "半杯" && 杯.飲 === id);
   杯.狀態 = "注液中";
   杯.飲 = id;
-  杯.液 = 0;
+  if (!續倒) 杯.液 = 0;
   杯.鈕 = 鈕;
   鈕.classList.add("按住中");
   倒水聲();   /* 工單⑥：開始注液加水聲 */
@@ -1356,7 +1364,7 @@ $("出餐鈕").innerHTML = 鈕示.托盤 + " 上托盤";
 $("丟棄鈕").innerHTML = 鈕示.丟棄 + " 丟棄重疊";
 $("開始鈕").innerHTML = 鈕示.播放 + " 開始遊戲";
 /* 結算幕三鈕（工單④同規格：向量圖示＋文字） */
-$("續戰鈕").innerHTML = 鈕示.播放 + " 繼續玩";
+$("續戰鈕").innerHTML = 鈕示.播放 + " 續戰（加 2 分鐘）";   /* Codex 回饋：與重新再來的差別講明白 */
 $("重開鈕").innerHTML = 鈕示.重來 + " 重新再來";
 $("回封面鈕").innerHTML = "🏠 回到主畫面";
 $("開場確定鈕").innerHTML = 鈕示.播放 + " 確定";
