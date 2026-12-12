@@ -304,10 +304,7 @@
   #錯誤布幕 li { margin:8px 0; font-size:17px; }
   #錯誤布幕 p { margin-top:20px; color:#d9c9a8; line-height:1.7; }
 
-  /* 草稿標章：骨架期＝色塊與 SVG 代役，美術未進場 */
-  #草稿章 { position:fixed; left:8px; bottom:6px; z-index:40; font-size:11px;
-    color:rgba(80,50,10,.55); background:rgba(255,255,255,.45); border-radius:6px;
-    padding:2px 8px; pointer-events:none; }
+  /* 草稿標章已除（2026-12-12 公開版・5.4 複檢）：公開版不貼版本章，版本號在檔名與 README */
 </style>
 </head>
 <body>
@@ -379,7 +376,7 @@
 
 <div id="開場幕" class="收">
   <div id="開場食譜"></div>
-  <div class="開場語">在兩分鐘內盡可能的完成訂單吧!!</div>
+  <div class="開場語">在兩分鐘內盡可能的完成訂單吧!!<br>漢堡照食譜簽疊｜油鍋拖生料進鍋・倒數完拖上托盤｜飲料按住倒到綠線</div>
   <button type="button" id="開場確定鈕">確定</button>
 </div>
 
@@ -401,8 +398,6 @@
   <p>打開 <b>資料.js</b>（記事本就行），照上面各條修正後存檔，再按 F5 重來。<br>
    常見原因：少了逗號、引號沒成雙、id 重複、菜單食譜寫了不存在的食材。</p>
 </div>
-
-<div id="草稿章">L0.6.7・正式版</div>
 
 <script src="資料.js"></script>
 <script>
@@ -495,7 +490,7 @@ window.addEventListener("error", ev => {
     章.style.cssText = "position:fixed;left:8px;top:60px;z-index:99;background:#fff;color:#c00;font-size:12px;max-width:700px;white-space:pre-wrap;";
     document.body.appendChild(章);
   }
-  章.textContent += "Ⓒ " + ev.message + " ＠ " + (ev.filename || "").split("/").pop() + ":" + ev.lineno + "\n";
+  章.textContent += "⚠ " + ev.message   /* 5.4 複檢：Ⓒ 像版權符號，改警示三角 */ + " ＠ " + (ev.filename || "").split("/").pop() + ":" + ev.lineno + "\n";
 });
 
 /* 蟲修十：拖影常駐化——開頁建一個藏起來，拖曳只換內容＋顯示/隱藏，
@@ -1132,7 +1127,7 @@ function 畫炸區() {
         數.style.opacity = "1";
       }
     }
-    if (s.狀態 === "炸中" || s.狀態 === "炸好") 數.textContent = Math.ceil(s.剩) + (s.狀態 === "炸中" ? " 秒" : "s");
+    if (s.狀態 === "炸中" || s.狀態 === "炸好") 數.textContent = Math.ceil(s.剩) + " 秒";   /* 5.4 複檢：中英單位混用統一 */
   });
   const 桶 = $("垃圾桶");
   if (桶) 桶.classList.toggle("亮", 油鍋.some(s => s.狀態 === "炸黑"));   // 有炸黑時垃圾桶亮起
@@ -1269,6 +1264,7 @@ function 重來() {
   托盤位.forEach(t => { 托盤狀態[t] = { 件: [] }; });
   orders = []; 總進單數 = 0; stack = []; money = 0; served = 0; lost = 0; 負評 = 0; 下單倒數 = 2;
   飛走中 = {};   /* ⑥配套：重開清桌鎖（殘留的舊 timeout 騰桌只清卡不害人） */
+  收幽靈(); 拖物 = null;   /* 5.4 複檢：拖曳途中按重來＝殘留掛死拖物 */
   剩時 = 遊戲常數.限時秒數 || 120;   /* 限時制：任何一次重開都重置計時 */
   畫限時();
   $("金錢").textContent = "$0";
@@ -1415,11 +1411,14 @@ $("開場食譜").innerHTML =
 /* ===== 時間到＝結算（120 秒限時制取代舊通關目標） ===== */
 function 時間到() {
   遊戲中 = false;
-  const 最佳 = Number(localStorage.getItem("moheng_速食店_最高分") || 0);
-  const 新紀錄 = money > 最佳 && money > 0;
-  if (新紀錄) localStorage.setItem("moheng_速食店_最高分", String(money));
+  /* 5.4 複檢：itch iframe／Safari 私密模式可能封鎖 localStorage——炸例外會跳過結算幕；
+     全程包 try/catch 退回「僅本局顯示」；demo 直達門不寫紀錄 */
+  let 最佳 = 0;
+  try { 最佳 = Number(localStorage.getItem("moheng_速食店_最高分") || 0); } catch (e) { 最佳 = 0; }
+  const 新紀錄 = !直達 && money > 最佳 && money > 0;
+  if (新紀錄) { try { localStorage.setItem("moheng_速食店_最高分", String(money)); } catch (e) { /* 僅本局 */ } }
   $("結算標題").textContent = 新紀錄 ? "🏆 新紀錄！" : "⏰ 時間到！";
-  $("通關統計").textContent = "本局營業額 $" + money + "・" + 統計文字() + "・歷史最佳 $" + Math.max(最佳, money);
+  $("通關統計").textContent = "本局營業額 $" + money + "・" + 統計文字() + (最佳 || 新紀錄 ? "・歷史最佳 $" + Math.max(最佳, money) : "");
   $("通關幕").classList.remove("收");
   訊息("⏰ 時間到——打烊結算！");
   播音("成功", () => 叮(true));
@@ -1462,7 +1461,7 @@ if (直達) {
   }
   if (直達 === "3") {   /* demo3：驗托盤2/3/4 上件（老闆回報飲料上不了餐盤2） */
     生訂單(); 生訂單(); 生訂單(); 生訂單();
-    放上托盤("托盤2", { 序列: ["可樂"], 品質: "好", 類別: "飲料類" });
+    放上托盤("托盤2", { 序列: ["可樂汽水"], 品質: "好", 類別: "飲料類" });
     放上托盤("托盤3", { 序列: ["薯條"], 品質: "好", 類別: "油炸類" });
     放上托盤("托盤4", { 序列: ["底皮", "醬料", "肉排", "上皮"], 品質: "好", 類別: "漢堡類" });
   }
