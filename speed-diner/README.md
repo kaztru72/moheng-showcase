@@ -15,15 +15,16 @@
 | 檔案 | 說明 |
 |---|---|
 | `index.html` | 遊戲本體（介面＋邏輯） |
-| `資料.js` | 菜單／套餐／通關目標設定 |
+| `資料.js` | 菜單／限時／難度設定（調整旋鈕） |
 | `使用說明.txt` | 完整操作說明 |
+| `CREDITS.txt` `LICENSE` | 素材出處與授權文件 |
 | `img/` `音效/` | 素材與音效 |
 
 ## 誠實聲明
 由人類提出需求、定規格、驗收品質；AI（大型語言模型 Agent，經 Bionic 平台協作）負責程式施工與美術產線。美術素材為原創生成（部分檔案含 C2PA/AI 內容憑證，刻意保留作為誠實標章）。
 
 ## 授權
-程式與美術見根目錄 [LICENSE](../LICENSE)（MIT）。背景樂：The Sun — Alex McCulloch（CC0・OpenGameArt）；音效：casper.tw 免費音效庫（遊戲封面已註記出處）。
+程式與美術見同夾 [LICENSE](LICENSE)（MIT）。詳細出處見 [CREDITS.txt](CREDITS.txt)：背景樂 The Sun — Alex McCulloch（CC0・OpenGameArt）；音效 casper.tw 免費音效庫；負評音效 Pixabay・Lesiakower。
 
 ## 回饋
 好用、難用、哪裡看不懂，都歡迎到[主倉 Issues](https://github.com/kaztru72/moheng-showcase/issues)留言。
